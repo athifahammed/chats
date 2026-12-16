@@ -75,6 +75,9 @@ const appScreen = $("#app");
 
 const loginForm = $("#login-form");
 const signupForm = $("#signup-form");
+const notificationsPanel = $("#notifications-panel");
+const notificationsList = $("#notifications-list");
+const emergencyAlertButton = $("#emergency-alert-button");
 
 const authTabs = $$(".auth-tab");
 
@@ -113,6 +116,7 @@ const chatUserStatus = $("#chat-user-status");
 const chatMenuButton = $("#chat-menu-button");
 const chatMenu = $("#chat-menu");
 const clearChatButton = $("#clear-chat-button");
+const nicknameButton = $("#nickname-button");
 
 const messagesContainer = $("#messages");
 
@@ -217,10 +221,7 @@ function setupEventListeners() {
 
   /* Signup */
 
-  signupForm.addEventListener(
-    "submit",
-    handleSignup
-  );
+  if (signupForm) signupForm.addEventListener("submit", handleSignup);
 
 
   /* Search */
@@ -267,6 +268,8 @@ function setupEventListeners() {
     "click",
     clearCurrentChat
   );
+
+  nicknameButton.addEventListener("click", editChatNickname);
 
 
   /* Message */
@@ -334,6 +337,12 @@ function setupEventListeners() {
     handleOnlineStatusToggle
   );
 
+
+  $("#nav-messages")?.addEventListener("click", () => showMainSection("messages"));
+  $("#nav-notifications")?.addEventListener("click", async () => { showMainSection("notifications"); await loadActivityNotifications(); });
+  $("#nav-profile")?.addEventListener("click", () => { showMainSection("profile"); openSettings(); });
+  $("#refresh-notifications")?.addEventListener("click", loadActivityNotifications);
+  emergencyAlertButton?.addEventListener("click", sendEmergencyAlert);
 
   /* Logout */
 
@@ -516,10 +525,8 @@ async function handleLogin(event) {
     }
 
 
-    await initializeApplication(
-      data.user
-    );
-
+    await initializeApplication(data.user);
+    sendSecurityEvent("login").catch((e) => console.warn("Login email notification:", e));
 
     loginForm.reset();
 
@@ -692,6 +699,7 @@ async function initializeApplication(user) {
   );
 
   await loadUsers();
+  await loadActivityNotifications();
 
   subscribeToRealtime();
 
@@ -1314,6 +1322,8 @@ async function openChat(user) {
   closeSettings();
 
   await loadMessages();
+
+  await loadChatNickname();
 
   await markMessagesAsRead();
 
@@ -2106,6 +2116,70 @@ async function refreshSelectedUser() {
 
 
 /* =========================================================
+   CHAT NICKNAMES
+   ========================================================= */
+
+async function loadChatNickname() {
+  if (!state.user || !state.selectedUser) return;
+  const { data, error } = await db
+    .from("chat_nicknames")
+    .select("nickname")
+    .eq("owner_id", state.selectedUser.id)
+    .eq("set_by", state.user.id)
+    .maybeSingle();
+  if (error) {
+    console.warn("Nickname lookup:", error.message);
+    return;
+  }
+  state.selectedUser.chat_nickname = data?.nickname || null;
+  updateChatHeader();
+}
+
+async function editChatNickname() {
+  if (!state.user || !state.selectedUser) return;
+  const current = state.selectedUser.chat_nickname || "";
+  const entered = await ask(
+    `Set a nickname for ${state.selectedUser.display_name || "this person"}. Leave empty to remove it:`,
+    current
+  );
+  if (entered === null) return;
+  const nickname = entered.trim().slice(0, 40);
+  const { error } = await db
+    .from("chat_nicknames")
+    .upsert({
+      owner_id: state.selectedUser.id,
+      set_by: state.user.id,
+      nickname: nickname || null,
+      updated_at: new Date().toISOString()
+    }, { onConflict: "owner_id,set_by" });
+  if (error) {
+    alert("Couldn't update nickname. Apply the nickname SQL migration in Supabase first. " + error.message);
+    return;
+  }
+  state.selectedUser.chat_nickname = nickname || null;
+  updateChatHeader();
+  await addNicknameEvent(nickname);
+}
+
+async function addNicknameEvent(nickname) {
+  const text = nickname
+    ? `${state.profile?.display_name || "Someone"} changed your nickname to ${nickname}.`
+    : `${state.profile?.display_name || "Someone"} removed your nickname.`;
+  const { error } = await db.from("chat_nickname_events").insert({
+    actor_id: state.user.id,
+    recipient_id: state.selectedUser.id,
+    body: text
+  });
+  if (error) console.warn("Nickname event could not be saved:", error.message);
+  const note = document.createElement("div");
+  note.className = "nickname-system-event";
+  note.textContent = text;
+  messagesContainer.appendChild(note);
+  messagesContainer.scrollTop = messagesContainer.scrollHeight;
+}
+
+
+/* =========================================================
    CHAT HEADER
    ========================================================= */
 
@@ -2130,6 +2204,7 @@ function updateChatHeader() {
 
 
   chatUserName.textContent =
+    state.selectedUser.chat_nickname ||
     state.selectedUser.display_name ||
     "User";
 
@@ -3408,8 +3483,7 @@ async function removeProfilePicture() {
 
 
   const confirmed =
-    confirm(
-      "Remove your profile picture?"
+    await ask("Remove your profile picture?"
     );
 
 
@@ -3612,8 +3686,7 @@ async function clearCurrentChat() {
   closeChatMenu();
 
   const confirmed =
-    confirm(
-      `Clear this chat for you?\n\nThe other person will still see their messages.`
+    await ask(`Clear this chat for you?\n\nThe other person will still see their messages.`
     );
 
   if (!confirmed) {
@@ -3692,8 +3765,7 @@ async function logout() {
   }
 
   const confirmed =
-    confirm(
-      "Are you sure you want to log out?"
+    await ask("Are you sure you want to log out?"
     );
 
   if (!confirmed) {
@@ -4419,3 +4491,23 @@ function escapeHtml(
 
   return div.innerHTML;
 }
+
+
+/* Activity feed, alert and navigation */
+function showMainSection(section) {
+  notificationsPanel?.classList.toggle("hidden", section !== "notifications");
+  usersPanel?.classList.toggle("hidden", section !== "messages");
+  chatPanel?.classList.toggle("hidden", section !== "messages");
+  if (section === "profile") openSettings(); else closeSettings();
+  $$(".nav-item").forEach(b => b.classList.toggle("active", b.id === ({messages:"nav-messages",notifications:"nav-notifications",profile:"nav-profile"}[section])));
+}
+async function loadActivityNotifications() {
+  if (!state.user || !notificationsList) return;
+  const {data,error}=await db.from("app_notifications").select("id,kind,title,body,created_at,read_at").eq("user_id",state.user.id).order("created_at",{ascending:false}).limit(50);
+  if(error){notificationsList.innerHTML='<p class="muted">Apply app-notifications-migration.sql in Supabase to enable activity.</p>';return;}
+  if(!data?.length){notificationsList.innerHTML='<div class="activity-empty"><span>♡</span><h3>All caught up</h3><p>New activity will appear here.</p></div>';return;}
+  notificationsList.innerHTML=""; data.forEach(n=>{const row=document.createElement("article");row.className="activity-item"+(n.read_at?"":" unread");const icon=document.createElement("span");icon.className="activity-icon";icon.textContent=n.kind==="emergency"?"⚠":n.kind==="login"?"↗":"♡";const copy=document.createElement("div");copy.className="activity-copy";const title=document.createElement("strong");title.textContent=n.title;const body=document.createElement("p");body.textContent=n.body||"";const time=document.createElement("small");time.textContent=new Date(n.created_at).toLocaleString();copy.append(title,body,time);row.append(icon,copy);notificationsList.append(row);if(!n.read_at)db.from("app_notifications").update({read_at:new Date().toISOString()}).eq("id",n.id).then(()=>{});});
+}
+function showChatsAlert({title,message,success=false,confirmLabel="Send alert",onConfirm=null}){const modal=$("#chats-alert-modal"),titleEl=$("#chats-alert-title"),messageEl=$("#chats-alert-message"),cancel=$("#chats-alert-cancel"),confirm=$("#chats-alert-confirm"),close=$("#chats-alert-close");if(!modal)return Promise.resolve(false);titleEl.textContent=title;messageEl.textContent=message;confirm.textContent=confirmLabel;confirm.classList.toggle("hidden",success);close.classList.toggle("hidden",!success);cancel.classList.toggle("hidden",success);modal.classList.remove("hidden");return new Promise(resolve=>{const cleanup=()=>{modal.classList.add("hidden");confirm.removeEventListener("click",yes);cancel.removeEventListener("click",no);close.removeEventListener("click",no);};const no=()=>{cleanup();resolve(false);};const yes=async()=>{confirm.disabled=true;confirm.textContent="Sending…";try{if(onConfirm)await onConfirm();cleanup();resolve(true);}catch(error){cleanup();resolve(error);}};cancel.addEventListener("click",no,{once:true});close.addEventListener("click",no,{once:true});confirm.addEventListener("click",yes,{once:true});});}
+async function sendEmergencyAlert(){if(!state.user)return;const approved=await showChatsAlert({title:"Send emergency alert?",message:"This will notify the other account and send an email alert to the account owner."});if(!approved)return;emergencyAlertButton.disabled=true;try{const {data,error}=await db.from("user_alerts").insert({actor_id:state.user.id,message:"A user has sent an alert from CHATS.",status:"open"}).select("id").single();if(error)throw error;let emailSent=false;let sentTo="";try{const {data:mailData,error:mailError}=await db.functions.invoke("chats-notify",{body:{event:"emergency",alert_id:data.id,user_id:state.user.id,user_agent:navigator.userAgent,occurred_at:new Date().toISOString(),app_url:window.location.href}});if(mailError)throw mailError;emailSent=mailData?.ok===true;sentTo=mailData?.to||"the configured alert email";}catch(e){console.warn("CHATS email delivery failed:",e);}await loadActivityNotifications();await showChatsAlert({title:emailSent?"Alert sent":"Alert recorded",message:emailSent?`Your emergency alert was sent successfully to ${sentTo}.`:`The alert was saved in CHATS, but email delivery was not confirmed. Check the notification function logs.`,success:true});}catch(e){await showChatsAlert({title:"Couldn't send alert",message:"Please try again. "+(e?.message||String(e)),success:true});}finally{emergencyAlertButton.disabled=false;}}
+async function sendSecurityEvent(eventName){if(!state.user)return;await db.functions.invoke("chats-notify",{body:{event:eventName,user_id:state.user.id,email:state.user.email,user_agent:navigator.userAgent,occurred_at:new Date().toISOString()}});}

@@ -8,16 +8,19 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
   >
 
-  <meta name="theme-color" content="#0b0f17">
+  <meta name="theme-color" content="#f0f4f9">
 
   <meta
     name="description"
-    content="CHATS - Simple private messaging"
+    content="Sign in to your account"
   >
 
-  <title>CHATS</title>
+  <title>Sign in</title>
 
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/features.css">
+  <link rel="stylesheet" href="css/wa.css">
+  <link rel="stylesheet" href="css/stage-a.css">
 </head>
 
 <body>
@@ -27,187 +30,48 @@
   ========================================================== -->
 
   <section id="auth" class="screen">
-
-    <div class="card auth-card">
-
-      <!-- Brand -->
-      <div class="brand">
-
-        <div class="brand-logo">
-          C
-        </div>
-
-        <div class="brand-text">
-          <h1>CHATS</h1>
-          <p>Simple private messaging</p>
-        </div>
-
+    <div class="google-auth-card" aria-labelledby="signin-title">
+      <div class="google-auth-intro">
+        <div class="google-mark" aria-label="Google-inspired G mark" role="img"><span>G</span></div>
+        <h1 id="signin-title">Sign in</h1>
+        <p class="google-subtitle">Sign in to continue</p>
       </div>
 
-
-      <!-- Login / Signup Tabs -->
-      <div class="auth-tabs">
-
-        <button
-          type="button"
-          class="auth-tab active"
-          data-tab="login"
-        >
-          Login
-        </button>
-
-        <button
-          type="button"
-          class="auth-tab"
-          data-tab="signup"
-        >
-          Create account
-        </button>
-
+      <div class="google-auth-form-panel">
+        <form id="login-form" autocomplete="on">
+          <label class="google-field" for="login-email">
+            <span class="google-field-label">Email or username</span>
+            <input id="login-email" name="username" type="text" placeholder=" " autocomplete="username" spellcheck="false" required>
+          </label>
+          <label class="google-field google-password-field" for="login-password">
+            <span class="google-field-label">Password</span>
+            <input id="login-password" name="password" type="password" placeholder=" " autocomplete="current-password" required>
+          </label>
+          <p class="google-helper">Enter your account details to continue.</p>
+          <div class="google-actions">
+            <span class="google-private-note"> </span>
+            <button class="google-next-button" type="submit" id="login-button">Next</button>
+          </div>
+        </form>
+        <div id="auth-message" class="message-area google-auth-message" aria-live="polite"></div>
       </div>
 
-
-      <!-- =====================================================
-           LOGIN FORM
-      ====================================================== -->
-
-      <form id="login-form" class="auth-form">
-
-        <div class="form-group">
-
-          <label for="login-email">
-            Email
-          </label>
-
-<input
-  type="text"
-  id="login-email"
-  placeholder="Email or name"
-  autocomplete="username"
-  required
->
-
+      <!-- Legacy signup elements remain hidden for compatibility; public signup is not exposed. -->
+      <div class="hidden" aria-hidden="true">
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab active" data-tab="login">Login</button>
+          <button type="button" class="auth-tab" data-tab="signup">Create account</button>
         </div>
-
-
-        <div class="form-group">
-
-          <label for="login-password">
-            Password
-          </label>
-
-          <input
-            id="login-password"
-            type="password"
-            autocomplete="current-password"
-            placeholder="••••••••"
-            required
-          >
-
-        </div>
-
-
-        <button
-          type="submit"
-          class="primary-button"
-          id="login-button"
-        >
-          Login
-        </button>
-
-      </form>
-
-
-      <!-- =====================================================
-           SIGNUP FORM
-      ====================================================== -->
-
-      <form
-        id="signup-form"
-        class="auth-form hidden"
-      >
-
-        <div class="form-group">
-
-          <label for="signup-name">
-            Name
-          </label>
-
-          <input
-            id="signup-name"
-            type="text"
-            maxlength="40"
-            autocomplete="name"
-            placeholder="Your name"
-            required
-          >
-
-        </div>
-
-
-        <div class="form-group">
-
-          <label for="signup-email">
-            Email
-          </label>
-
-          <input
-            id="signup-email"
-            type="email"
-            autocomplete="email"
-            placeholder="you@example.com"
-            required
-          >
-
-        </div>
-
-
-        <div class="form-group">
-
-          <label for="signup-password">
-            Password
-          </label>
-
-          <input
-            id="signup-password"
-            type="password"
-            minlength="6"
-            autocomplete="new-password"
-            placeholder="Minimum 6 characters"
-            required
-          >
-
-        </div>
-
-
-        <button
-          type="submit"
-          class="primary-button"
-          id="signup-button"
-        >
-          Create account
-        </button>
-
-      </form>
-
-
-      <!-- Authentication Message -->
-
-      <div
-        id="auth-message"
-        class="message-area"
-        aria-live="polite"
-      ></div>
-
+        <form id="signup-form" class="auth-form hidden">
+          <input id="signup-name" type="text">
+          <input id="signup-email" type="email">
+          <input id="signup-password" type="password">
+          <button id="signup-button" type="submit">Create account</button>
+        </form>
+      </div>
     </div>
-
+    
   </section>
-
-
-
-  <!-- =========================================================
-       MAIN APPLICATION
-  ========================================================== -->
 
   <section
     id="app"
@@ -260,48 +124,10 @@
 
         <!-- Users Header -->
 
-        <div class="users-header">
-
-          <div>
-
-            <h2>
-              Messages
-            </h2>
-
-            <small id="my-display-name">
-              Loading...
-            </small>
-
-          </div>
-
-
-          <button
-            id="profile-button"
-            type="button"
-            class="header-button"
-            aria-label="Open profile settings"
-          >
-            Profile
-          </button>
-
-        </div>
-
-
-        <!-- Search -->
-
-        <div class="search-container">
-
-          <input
-            id="user-search"
-            type="search"
-            autocomplete="off"
-            placeholder="Search people..."
-          >
-
-        </div>
-
-
-        <!-- Users List -->
+        <div class="users-header"><div><h2>Chats</h2><small id="my-display-name">Loading...</small></div><button id="profile-button" type="button" class="header-button" aria-label="Settings">⋮</button></div>
+<div class="search-container"><input id="user-search" type="search" autocomplete="off" placeholder="Search"></div>
+<div class="w-chips"><button type="button" class="on" data-f="all">All</button><button type="button" data-f="unread">Unread</button><button type="button" data-f="pinned">Pinned</button></div>
+<!-- Users List -->
 
         <div
           id="users-list"
@@ -366,6 +192,9 @@
 
           </div>
 
+
+          <button id="nickname-button" type="button" class="icon-button nickname-button" aria-label="Set nickname" title="Set nickname">✎</button>
+          <button id="emergency-alert-button" type="button" class="alert-action" aria-label="Send alert">⚠ Alert</button>
 
           <!-- Chat Menu -->
 
@@ -448,64 +277,18 @@
              MESSAGE COMPOSER
         ==================================================== -->
 
-        <form
-          id="message-form"
-          class="message-composer"
-        >
-
-
-          <!-- Media Upload -->
-
-          <label
-            for="media-input"
-            class="attachment-button"
-            title="Send photo or video"
-          >
-
-            <span>
-              ＋
-            </span>
-
-            <input
-              id="media-input"
-              type="file"
-              accept="image/*,video/*"
-              multiple
-              hidden
-            >
-
-          </label>
-
-
-          <!-- Message Input -->
-
-          <input
-            id="message-input"
-            type="text"
-            maxlength="2000"
-            autocomplete="off"
-            placeholder="Write a message..."
-            disabled
-          >
-
-
-          <!-- Send Button -->
-
-          <button
-            id="send-button"
-            type="submit"
-            class="send-button"
-            disabled
-            aria-label="Send message"
-          >
-            ➤
-          </button>
-
-        </form>
+        <form id="message-form" class="message-composer"><div class="w-pill"><input id="message-input" type="text" maxlength="2000" autocomplete="off" placeholder="Message" disabled>
+<label for="media-input" class="attachment-button" title="Send photo or video">📎<input id="media-input" type="file" accept="image/*,video/*" multiple hidden></label></div>
+<button id="send-button" type="submit" class="send-button" disabled aria-label="Send message">➤</button></form>
 
       </section>
 
 
+
+      <section id="notifications-panel" class="notifications-panel hidden" aria-label="Notifications">
+        <div class="notifications-heading"><h2>Activity</h2><button id="refresh-notifications" class="text-action" type="button">Refresh</button></div>
+        <div id="notifications-list" class="notifications-list"><p class="muted">Your activity will appear here.</p></div>
+      </section>
 
       <!-- =====================================================
            PROFILE / SETTINGS
@@ -758,11 +541,31 @@
 
       </section>
 
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button class="nav-item active" id="nav-messages" type="button"><span>✉</span><small>Messages</small></button>
+        <button class="nav-item" id="nav-notifications" type="button"><span>♡</span><small>Activity</small></button>
+        <button class="nav-item" id="nav-profile" type="button"><span>◉</span><small>Profile</small></button>
+      </nav>
     </main>
 
   </section>
 
 
+
+
+  <!-- In-app alert dialog (keeps users inside CHATS; no browser popups) -->
+  <div id="chats-alert-modal" class="chats-alert-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="chats-alert-title">
+    <div class="chats-alert-card">
+      <div class="chats-alert-symbol">⚠</div>
+      <h2 id="chats-alert-title">Send emergency alert?</h2>
+      <p id="chats-alert-message">This will notify the other account and send an email alert.</p>
+      <div class="chats-alert-actions">
+        <button id="chats-alert-cancel" type="button" class="chats-alert-cancel">Cancel</button>
+        <button id="chats-alert-confirm" type="button" class="chats-alert-confirm">Send alert</button>
+        <button id="chats-alert-close" type="button" class="chats-alert-confirm hidden">Done</button>
+      </div>
+    </div>
+  </div>
 
   <!-- =========================================================
        SUPABASE
@@ -781,6 +584,10 @@
   <!-- Main application -->
 
   <script src="js/app.js"></script>
+  <script src="js/features.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/wa.js"></script>
+  <script src="js/stage-a.js"></script>
 
 </body>
 </html>
