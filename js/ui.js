@@ -9,7 +9,9 @@ window.alert = toast;
 sendBrowserNotification = async (...a) => toast(a.filter(x => typeof x === "string").join(": ") || "New message");
 function sheet(...nodes) {
   const back = el("div", "x-back"), box = el("div", "x-sheet");
-  box.append(el("i", "x-grip"), ...nodes); back.append(box); document.body.append(back);
+  const head = el("div", "x-sheet-head"), grip = el("i", "x-grip"), close = btn("×", () => back.remove(), "x-sheet-close");
+  close.setAttribute("aria-label", "Back / close panel");
+  head.append(grip, close); box.append(head, ...nodes); back.append(box); document.body.append(back);
   back.addEventListener("click", e => e.target === back && back.remove());
   return back;
 }
@@ -60,11 +62,17 @@ function actions(m, node, full) {
   const s = sheet(pick, ...list); pick.addEventListener("click", () => s.remove());
 }
 function voice(url) {
-  const box = el("div", "x-voice"), a = new Audio(url), line = el("progress"); line.max = 1; line.value = 0;
-  const b = btn("", () => a.paused ? a.play() : a.pause()); b.innerHTML = icon("play");
-  a.onplay = () => b.innerHTML = icon("pause"); a.onpause = () => b.innerHTML = icon("play");
-  a.ontimeupdate = () => line.value = isFinite(a.duration) ? a.currentTime / a.duration : 0;
-  box.append(b, line); return box;
+  const box = el("div", "x-voice"), a = new Audio(url), line = el("progress"), duration = el("small", "x-voice-time", "0:00 / --:--");
+  line.max = 1; line.value = 0; a.preload = "metadata";
+  const stamp = value => { if (!Number.isFinite(value)) return "--:--"; const n = Math.max(0, Math.floor(value)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
+  const b = btn("", async () => { try { if (a.paused) await a.play(); else a.pause(); } catch { toast("This voice message could not be played."); } });
+  b.innerHTML = icon("play"); b.setAttribute("aria-label", "Play voice message");
+  a.onplay = () => { b.innerHTML = icon("pause"); b.setAttribute("aria-label", "Pause voice message"); };
+  a.onpause = () => { b.innerHTML = icon("play"); b.setAttribute("aria-label", "Play voice message"); };
+  a.onloadedmetadata = () => duration.textContent = `0:00 / ${stamp(a.duration)}`;
+  a.ontimeupdate = () => { line.value = Number.isFinite(a.duration) && a.duration > 0 ? a.currentTime / a.duration : 0; duration.textContent = `${stamp(a.currentTime)} / ${stamp(a.duration)}`; };
+  a.onerror = () => toast("This voice message is unavailable.");
+  box.append(b, line, duration); return box;
 }
 const seenIds = new Set();
 const oldRender = renderMessages;
@@ -81,7 +89,13 @@ renderMessages = function () {
     if (!seenIds.has(m.id)) { node.classList.add("x-new"); seenIds.add(m.id); }
     if (m.message_type === "audio") node.querySelector(".message-bubble")?.replaceWith(voice(m.file_url));
     const q = state.messages.find(x => x.id === m.reply_to);
-    if (q) node.prepend(el("div", "x-quote", q.content || q.message_type));
+    if (q) {
+      const quote = el("div", "x-quote", q.content || (q.message_type === "image" ? "Photo" : q.message_type === "video" ? "Video" : "Voice message"));
+      quote.tabIndex = 0; quote.setAttribute("role", "button"); quote.setAttribute("aria-label", "Jump to replied message");
+      const jump = () => { const target = document.getElementById(`message-${q.id}`); if (!target) { toast("Original message is not in the loaded conversation."); return; } target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }); target.classList.add("x-highlight"); setTimeout(() => target.classList.remove("x-highlight"), 1400); };
+      quote.addEventListener("click", jump); quote.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); jump(); } });
+      node.prepend(quote);
+    }
     const st = node.querySelector(".message-status");
     if (st) st.textContent = m !== lastMine ? "" : m.read_at ? `Seen ${formatMessageTime(m.read_at)}` : "Sent";
     if (m.edited_at && !m.deleted_at) node.querySelector(".message-meta")?.append(" edited");
@@ -90,32 +104,53 @@ renderMessages = function () {
   });
 };
 
-/* Voice recording with live timeline */
+/* Voice recording with a local preview before upload. */
 let rec, tick;
 const mic = btn("", async () => {
   if (!state.selectedUser || rec) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { toast("Voice recording is not supported in this browser."); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), to = state.selectedUser.id, parts = [];
     rec = new MediaRecorder(stream); let keep = false, sec = 0;
-    const time = el("span", "", "0:00"), bar = el("div", "x-rec"), wave = el("div", "x-wave");
+    const time = el("span", "", "0:00"), recordingBar = el("div", "x-rec"), wave = el("div", "x-wave");
     for (let i = 0; i < 24; i++) { const w = el("i"); w.style.animationDelay = `${i * -0.13}s`; wave.append(w); }
-    const stop = send => { keep = send; rec.stop(); };
-    const send = btn("", () => stop(true), "x-primary"); send.innerHTML = icon("send");
-    bar.append(btn("✕", () => stop(false)), time, wave, send); messageForm.before(bar); messageForm.classList.add("hidden");
+    const stop = btn("Stop", () => { keep = true; if (rec?.state === "recording") rec.stop(); }, "x-primary");
+    const cancel = btn("✕", () => { keep = false; if (rec?.state === "recording") rec.stop(); }, "x-row-btn");
+    recordingBar.append(cancel, time, wave, stop); messageForm.before(recordingBar); messageForm.classList.add("hidden");
     tick = setInterval(() => { sec++; time.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; }, 1000);
-    rec.ondataavailable = e => parts.push(e.data);
-    rec.onstop = async () => {
-      clearInterval(tick); bar.remove(); messageForm.classList.remove("hidden"); stream.getTracks().forEach(t => t.stop());
-      const type = rec.mimeType, blob = new Blob(parts, { type }); rec = null;
-      if (!keep) return;
-      const path = `${state.user.id}/voice-${Date.now()}.${type.includes("mp4") ? "m4a" : "webm"}`, files = db.storage.from("chat-files");
-      if (!check(await files.upload(path, blob, { contentType: type }))) return;
-      check(await db.from("messages").insert({ sender_id: state.user.id, receiver_id: to, message_type: "audio", content: "Voice message", file_url: files.getPublicUrl(path).data.publicUrl, file_size: blob.size })); loadMessages();
+    rec.ondataavailable = e => { if (e.data?.size) parts.push(e.data); };
+    rec.onstop = () => {
+      clearInterval(tick); stream.getTracks().forEach(t => t.stop());
+      const type = rec?.mimeType || parts[0]?.type || "audio/webm";
+      const blob = new Blob(parts, { type }); rec = null;
+      if (!keep || !blob.size) { recordingBar.remove(); messageForm.classList.remove("hidden"); return; }
+      const previewUrl = URL.createObjectURL(blob), preview = el("audio");
+      preview.src = previewUrl; preview.controls = true; preview.preload = "metadata";
+      const discard = btn("Discard", () => { URL.revokeObjectURL(previewUrl); recordingBar.remove(); messageForm.classList.remove("hidden"); }, "x-row-btn");
+      const send = btn("Send voice note", async () => {
+        send.disabled = true; send.textContent = "Sending…";
+        let uploadedPath = null;
+        const files = db.storage.from("chat-files");
+        try {
+          const ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
+          uploadedPath = `${state.user.id}/voice-${Date.now()}.${ext}`;
+          const uploaded = await files.upload(uploadedPath, blob, { contentType: type, upsert: false });
+          if (uploaded.error) throw uploaded.error;
+          const url = files.getPublicUrl(uploadedPath).data.publicUrl;
+          const saved = await db.from("messages").insert({ sender_id: state.user.id, receiver_id: to, message_type: "audio", content: "Voice message", file_url: url, file_size: blob.size });
+          if (saved.error) throw saved.error;
+          URL.revokeObjectURL(previewUrl); recordingBar.remove(); messageForm.classList.remove("hidden"); await loadMessages();
+        } catch (error) {
+          if (uploadedPath) { try { await files.remove([uploadedPath]); } catch { /* Keep the primary send error visible. */ } }
+          send.disabled = false; send.textContent = "Try again"; toast(error.message || "Voice message upload failed.");
+        }
+      }, "x-primary");
+      recordingBar.replaceChildren(el("strong", "", "Preview voice message"), preview, discard, send);
     };
     rec.start();
-  } catch { toast("Allow microphone access to record."); }
+  } catch (error) { toast(error?.message?.includes("Permission") ? "Allow microphone access to record." : "Could not start voice recording."); }
 });
-mic.innerHTML = icon("mic"); sendButton.before(mic); sendButton.innerHTML = icon("send");
+mic.innerHTML = icon("mic"); mic.setAttribute("aria-label", "Record voice message"); sendButton.before(mic); sendButton.innerHTML = icon("send");
 
 /* Pin chats (hold a chat) */
 const oldUsers = renderUsers;

@@ -1,8 +1,13 @@
 /* Extra features. Loads after app.js and reuses its db, state and helpers. */
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 const btn = (text, fn, cls = "x-btn") => { const b = el("button", cls, text); b.type = "button"; b.onclick = fn; return b; };
-const check = ({ error }) => { if (error) alert(error.message); return !error; };
+const check = ({ error }) => { if (error) toast(error.message || "Something went wrong"); return !error; };
 const deviceName = () => `${/Android|iPhone|iPad|Windows|Mac|Linux/.exec(navigator.userAgent)?.[0] || "Device"}, ${/Edg|Firefox|Chrome|Safari/.exec(navigator.userAgent)?.[0] || "browser"}`;
+const clientDeviceId = (() => {
+  let id = localStorage.getItem("chats_device_id");
+  if (!id) { id = crypto.randomUUID ? crypto.randomUUID() : `d-${Date.now()}-${Math.random().toString(36).slice(2)}`; localStorage.setItem("chats_device_id", id); }
+  return id;
+})();
 let replyTo = null, editing = null, typingChannel, typingTimer, lastTyping = 0, startedFor = null;
 
 /* Reply / edit bar and typing line */
@@ -54,13 +59,66 @@ badge.addEventListener("click", () => { loadActivityNotifications(); refreshAler
 
 /* Profile: bio, devices, privacy, security */
 const card = el("div", "x-card"), bio = el("textarea"), devices = el("div"), pass = el("input"), typingBox = el("input");
-bio.placeholder = "Bio"; bio.maxLength = 150; pass.type = "password"; pass.placeholder = "New password (8+ characters)";
+bio.placeholder = "Bio"; bio.maxLength = 150; pass.type = "password"; pass.placeholder = "New password (6+ characters)";
 typingBox.type = "checkbox"; typingBox.checked = localStorage.getItem("chats-typing") !== "off";
 typingBox.onchange = () => localStorage.setItem("chats-typing", typingBox.checked ? "on" : "off");
 const privacy = el("label", "", "Show when I’m typing "); privacy.append(typingBox);
 card.append(el("h3", "", "Privacy"), privacy, el("h3", "", "Devices"), devices,
-  btn("Log out other devices", async () => check(await db.auth.signOut({ scope: "others" })) && alert("Other devices will be logged out")));
+  btn("Log out other devices", async () => {
+    if (!state.user) return;
+    const confirmed = await ask("Sign out every other device? This device will stay connected.");
+    if (!confirmed) return;
+    try {
+      const { data: next, error: revokeMarkerError } = await db.rpc("revoke_other_devices", { current_client_id: clientDeviceId });
+      if (revokeMarkerError) throw revokeMarkerError;
+      localStorage.setItem(`chats_logout_token_${state.user.id}`, String(next));
+      // Supabase revokes refresh sessions independently of the browser-side
+      // generation check. Keep the two outcomes distinct and never overclaim.
+      const { error: revokeError } = await db.auth.signOut({ scope: "others" });
+      await refreshDeviceList();
+      if (revokeError) {
+        toast("Other devices were marked for sign-out. Supabase could not confirm refresh-token revocation; open devices will exit on their next security check.");
+        console.warn("Supabase other-session revocation was not confirmed:", revokeError.message);
+        return;
+      }
+      toast("Other sessions were revoked. This device stays connected; open devices will sign out on their next security check.");
+    } catch (e) {
+      toast(`Could not sign out other devices: ${e.message || e}. Check the device migration.`);
+    }
+  }, "x-primary"));
 logoutButton.before(card);
+
+
+async function refreshDeviceList() {
+  if (!state.user) return;
+  const { data, error } = await db.from("user_devices").select("*").eq("user_id", state.user.id).order("last_seen", { ascending: false });
+  if (error) { devices.replaceChildren(el("p", "x-row", "Device history unavailable. Run device-session-logout-migration.sql in Supabase.")); return; }
+  const now = Date.now();
+  const rows = (data || []).map(d => {
+    const active = !d.signed_out_at && now - new Date(d.last_seen || d.last_login).getTime() < 90000;
+    const current = d.client_id === clientDeviceId;
+    const label = el("div", "x-device-row"), info = el("div", "x-device-info");
+    info.append(el("strong", "", d.device || "Unknown device"),
+      el("small", "", current ? "This device" : active ? "Active now" : d.signed_out_at ? `Signed out · ${new Date(d.signed_out_at).toLocaleString()}` : `Last active · ${new Date(d.last_seen || d.last_login).toLocaleString()}`));
+    label.append(info, el("span", `x-device-status ${active ? "is-active" : "is-idle"}`, active ? "Active" : "Offline"));
+    return label;
+  });
+  devices.replaceChildren(...(rows.length ? rows : [el("p", "x-row", "No devices recorded yet.")]));
+}
+
+async function registerThisDevice() {
+  if (!state.user?.id) return;
+  const now = new Date().toISOString();
+  const { data: profile, error: profileError } = await db.from("profiles").select("logout_token").eq("id", state.user.id).single();
+  if (profileError) throw profileError;
+  localStorage.setItem(`chats_logout_token_${state.user.id}`, String(profile?.logout_token || 0));
+  const { error } = await db.from("user_devices").upsert({
+    user_id: state.user.id, client_id: clientDeviceId, device: deviceName(),
+    last_login: now, last_seen: now, signed_out_at: null
+  }, { onConflict: "user_id,client_id" });
+  if (error) throw error;
+  await refreshDeviceList();
+}
 
 async function startExtras() {
   if (!state.user || !state.profile || startedFor === state.user.id) return;
@@ -76,14 +134,48 @@ async function startExtras() {
     if (payload.from !== state.selectedUser?.id) return;
     typing.classList.remove("hidden"); clearTimeout(typingTimer); typingTimer = setTimeout(() => typing.classList.add("hidden"), 2500);
   }).subscribe();
-    const list = await db.from("user_devices").select("*").order("last_login", { ascending: false });
-  devices.replaceChildren(...(list.data || []).map(d => el("p", "x-row", `${d.device}, ${new Date(d.last_login).toLocaleString()}`)));
+    try { await registerThisDevice(); }
+    catch (e) { console.warn("Device registry unavailable; run device-session-logout-migration.sql:", e); }
+  if (!window.__chatsLogoutWatch) {
+    let checkingLogout = false;
+    window.__chatsLogoutWatch = setInterval(async () => {
+      if (!state.user?.id || checkingLogout) return;
+      checkingLogout = true;
+      try {
+      const key = `chats_logout_token_${state.user.id}`;
+      const { data, error } = await db.from("profiles").select("logout_token").eq("id", state.user.id).single();
+      if (error || !data) return;
+      const serverToken = String(data.logout_token || 0), localToken = localStorage.getItem(key);
+      if (localToken !== null && serverToken !== localToken) {
+        localStorage.setItem(key, serverToken);
+        await db.from("user_devices").update({ signed_out_at: new Date().toISOString() })
+          .eq("user_id", state.user.id).eq("client_id", clientDeviceId);
+        toast("This device was signed out remotely.");
+        await db.auth.signOut({ scope: "local" });
+      }
+      } catch (e) { console.warn("Remote sign-out check failed:", e); }
+      finally { checkingLogout = false; }
+    }, 2500);
+  }
+  if (!window.__chatsDeviceHeartbeat) {
+    window.__chatsDeviceHeartbeat = setInterval(async () => {
+      if (!state.user?.id) return;
+      await db.from("user_devices").update({ last_seen: new Date().toISOString() })
+        .eq("user_id", state.user.id).eq("client_id", clientDeviceId).is("signed_out_at", null);
+      if (!devices.classList.contains("hidden")) refreshDeviceList();
+    }, 30000);
+  }
   refreshAlerts();
 }
 setInterval(startExtras, 1000);
 
 db.auth.onAuthStateChange((event) => {
-  if (event === "SIGNED_OUT") setTimeout(() => location.replace(location.pathname), 800);
+  if (event === "SIGNED_OUT") {
+    startedFor = null;
+    clearTimeout(typingTimer);
+    typing?.classList.add("hidden");
+    setTimeout(() => location.replace(location.pathname), 800);
+  }
 });
 /* Record real password logins only, not page refreshes */
 loginForm.addEventListener("submit", () => {
@@ -92,7 +184,9 @@ loginForm.addEventListener("submit", () => {
     if (++tries > 20) return clearInterval(wait);
     if (!state.user) return;
     clearInterval(wait);
-    await db.from("user_devices").upsert({ user_id: state.user.id, device: deviceName(), last_login: new Date().toISOString() });
-    await db.rpc("log_login", { device: deviceName() });
+    try {
+      await registerThisDevice();
+      await db.rpc("log_login", { device: deviceName() });
+    } catch (e) { console.warn("Could not register this device:", e); }
   }, 500);
 });

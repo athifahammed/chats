@@ -491,7 +491,7 @@ async function handleLogin(event) {
 
     if (
       loginValue.toLowerCase() ===
-      "pathuu"
+      "paathu"
     ) {
 
       email =
@@ -1485,7 +1485,8 @@ function renderMessages() {
 
     wrapper.className =
       `message ${mine ? "mine" : "theirs"}`;
-
+    wrapper.id = `message-${message.id}`;
+    wrapper.dataset.messageId = String(message.id);
 
     /* MESSAGE CONTENT */
 
@@ -3890,6 +3891,9 @@ function resetApplication() {
 
 function showAuth() {
 
+  document.body.classList.add("auth-active");
+  document.body.classList.remove("app-active");
+
   authScreen.classList.remove(
     "hidden"
   );
@@ -3905,6 +3909,9 @@ function showAuth() {
    ========================================================= */
 
 function showApp() {
+
+  document.body.classList.remove("auth-active");
+  document.body.classList.add("app-active");
 
   authScreen.classList.add(
     "hidden"
