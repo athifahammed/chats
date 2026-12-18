@@ -1,14 +1,21 @@
-# Setup (test on a copy before replacing the live app)
-1. Back up your database.
-2. Supabase SQL Editor: run full-features-migration.sql (after the older SQL files).
-3. Supabase Auth settings: turn OFF new user sign-ups. Your two accounts keep working.
-4. Email: deploy supabase/functions/chats-notify and set RESEND_API_KEY / MAIL_FROM (see SETUP.md).
-5. Deploy the files over HTTPS (needed for the microphone).
+# CHATS deployment and verification
 
-# Test with both accounts
-Login email, send/reply/react/edit/delete, voice, typing, seen, gallery, nickname notice, ALERT + acknowledge, bio, password, logout.
+Use `SETUP.md` as the single source of truth for the current migration order, Edge Function configuration and deployment steps. Back up the live Supabase project before applying any SQL migration.
 
-# Known limits
-- The chat-files bucket is public: anyone who has a file link can open it.
-- Delete hides the message in the app but does not remove the file from storage.
-- The device list is a login history; "Log out other devices" signs out all other sessions.
+## Recommended staging checks
+- Login using both existing accounts and verify session persistence.
+- Send and receive text, image, video and voice messages.
+- Test reply navigation, edit, delete and reactions.
+- Test typing and seen indicators.
+- Set, change and remove nicknames; verify the conversation event and Activity feed.
+- Clear a chat for one account and confirm the other account's message history remains intact.
+- Update profile information, theme and privacy settings.
+- Trigger and acknowledge an alert; separately confirm Resend email delivery.
+- Open two independent browser sessions, revoke other devices, and verify the second client signs out.
+- Test the admin OTP flow and password changes at the 6- and 72-character boundaries.
+
+## Existing limitations that remain
+- The `chat-files` bucket is public in the supplied schema. Anyone holding a media URL may be able to retrieve that object. Making media private requires a coordinated signed-URL migration for historical messages and profile images.
+- Deleting a message hides its media reference but does not currently delete the corresponding Storage object.
+- An already-issued access JWT may remain valid until expiry. The current browser logout-generation poll is not a strict server-side RLS session gate.
+- Live integration testing must be completed against the deployed Supabase project and Resend configuration before production release.

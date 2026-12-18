@@ -1,16 +1,25 @@
-# CHATS UI rebuild — build notes
+# CHATS — production source audit and update notes
 
-This build applies a substantial responsive UI redesign to the existing application while retaining its current Supabase client, authentication flow, message handlers, media upload code, nickname handlers, notification queries, and profile/settings handlers.
+This project remains a lightweight static frontend backed by the existing Supabase project. The update retains the existing Auth, profiles, messages, Storage bucket, notification and nickname flows; it does not replace the backend or delete conversation data.
 
-## What is included in this build
-- White, Instagram-DM-inspired visual system for inbox, conversation, activity and profile/settings screens.
-- Mobile-first layout: inbox list and conversation become separate full-screen views on narrow screens; opening a conversation uses the existing `chat-open` state; the existing Back control returns to the inbox.
-- Responsive desktop two-pane inbox/conversation layout.
-- Updated message composer, navigation, activity list, alert control and profile settings styling.
-- Existing Google-inspired credential form remains the authentication gate; no Google OAuth is used.
+## Application modules
+- `js/app.js`: authentication, profiles, conversations, message CRUD, media uploads, notifications and settings.
+- `js/features.js`: reply/edit controls, typing broadcasts, reactions, voice recording/playback, alert history and device tracking.
+- `js/ui.js`: shared icon helpers, in-app sheets/toasts, message actions, media interactions and voice capture.
+- `js/wa.js`: chat list filtering/pinning, nickname history, message metadata and activity-feed additions.
+- `js/stage-a.js`: global palettes, navigation, media viewer and theme initialization.
+- `css/production-polish.css`: final responsive, accessible visual layer using the central theme variables.
 
-## Important feature status
-This is a UI rebuild over the existing app, not a claim that every proposed feature is implemented. Existing project functions are retained. Voice notes, message reactions, editing/forwarding, device-session management, robust screenshot detection, and production email delivery are not implemented by this CSS/UI build. Login/emergency email requires a deployed and verified Edge Function plus an email provider configuration. Apply only migrations that have been reviewed against the live schema, and test with both existing accounts first.
+## Important fixes in this build
+- Added the missing `chat_clears` migration. The existing application queried this table when loading and clearing a chat, but the supplied SQL files did not create it.
+- Added the `revoke_other_devices(current_client_id)` database function. It atomically increments the account logout generation and marks other registered device rows as signed out.
+- The browser now distinguishes the database logout marker from Supabase refresh-session revocation and does not report confirmed token revocation when Supabase returns an error.
+- Replaced feature-level browser alert usage with the existing in-app toast system and fixed the action-sheet backdrop dismissal.
+- Added an accessible login password visibility control and frontend 6–72 character validation on the admin password editor; server-side validation remains authoritative.
+- Added a final theme-aware responsive style layer, including a floating three-item navigation pill, safe-area spacing, focus states and reduced-motion handling.
 
-## Local testing
-Run from a local web server (not `file://`) so Supabase auth redirects and browser APIs behave correctly. Keep `js/config.js` public anon/publishable key only; never put a service-role key or email-provider secret in frontend files.
+## Required backend work
+Apply the SQL migrations in the exact order in `SETUP.md`. Deploy the `chats-notify` and `chats-admin` Edge Functions with their documented secrets. Disable public sign-ups in Supabase Auth.
+
+## Verification boundary
+JavaScript syntax and static source checks can be run locally. Live Supabase authentication, media storage, Resend delivery, database migrations and two-browser remote logout require the configured Supabase project and two authenticated browser sessions. Do not treat the static checks as proof of those external integrations.

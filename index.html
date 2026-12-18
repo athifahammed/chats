@@ -8,19 +8,20 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
   >
 
-  <meta name="theme-color" content="#f0f4f9">
+  <meta name="theme-color" content="#f3f7f5">
 
   <meta
     name="description"
-    content="Sign in to your account"
+    content="A private space for your conversations"
   >
 
-  <title>Sign in</title>
+  <title>CHATS — Private Messaging</title>
 
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/features.css">
   <link rel="stylesheet" href="css/wa.css">
   <link rel="stylesheet" href="css/stage-a.css">
+  <link rel="stylesheet" href="css/production-polish.css">
 </head>
 
 <body>
@@ -32,25 +33,27 @@
   <section id="auth" class="screen">
     <div class="google-auth-card" aria-labelledby="signin-title">
       <div class="google-auth-intro">
-        <div class="google-mark" aria-label="Google-inspired G mark" role="img"><span>G</span></div>
-        <h1 id="signin-title">Sign in</h1>
-        <p class="google-subtitle">Sign in to continue</p>
+        <div class="chats-auth-mark" aria-hidden="true">♡</div>
+        <p class="chats-auth-eyebrow">YOUR PRIVATE SPACE</p>
+        <h1 id="signin-title">Welcome back</h1>
+        <p class="google-subtitle">Sign in to continue to CHATS.</p>
       </div>
 
       <div class="google-auth-form-panel">
         <form id="login-form" autocomplete="on">
           <label class="google-field" for="login-email">
-            <span class="google-field-label">Email or username</span>
+            <span class="google-field-label">Username</span>
             <input id="login-email" name="username" type="text" placeholder=" " autocomplete="username" spellcheck="false" required>
           </label>
-          <label class="google-field google-password-field" for="login-password">
-            <span class="google-field-label">Password</span>
+          <div class="google-field google-password-field">
+            <label class="google-field-label" for="login-password">Password</label>
             <input id="login-password" name="password" type="password" placeholder=" " autocomplete="current-password" required>
-          </label>
-          <p class="google-helper">Enter your account details to continue.</p>
+            <button class="password-visibility" id="password-visibility" type="button" aria-label="Show password" aria-pressed="false">Show</button>
+          </div>
+          <p class="google-helper">Your conversations are waiting for you.</p>
           <div class="google-actions">
             <span class="google-private-note"> </span>
-            <button class="google-next-button" type="submit" id="login-button">Next</button>
+            <button class="google-next-button" type="submit" id="login-button">Sign in</button>
           </div>
         </form>
         <div id="auth-message" class="message-area google-auth-message" aria-live="polite"></div>
@@ -86,6 +89,7 @@
 
       <div class="header-inner">
 
+        <button id="global-back-button" class="global-back-button hidden" type="button" aria-label="Go back" title="Back">‹</button>
         <div class="app-logo">
           CHATS
         </div>
@@ -542,9 +546,9 @@
       </section>
 
       <nav class="bottom-nav" aria-label="Main navigation">
-        <button class="nav-item active" id="nav-messages" type="button"><span>✉</span><small>Messages</small></button>
-        <button class="nav-item" id="nav-notifications" type="button"><span>♡</span><small>Activity</small></button>
-        <button class="nav-item" id="nav-profile" type="button"><span>◉</span><small>Profile</small></button>
+        <button class="nav-item active" id="nav-messages" type="button" aria-label="Chats"><span>✉</span><small>Chats</small></button>
+        <button class="nav-item" id="nav-notifications" type="button" aria-label="Activity"><span>♡</span><small>Activity</small></button>
+        <button class="nav-item" id="nav-profile" type="button" aria-label="Profile"><span>◉</span><small>Profile</small></button>
       </nav>
     </main>
 

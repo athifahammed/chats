@@ -4,9 +4,12 @@ This is a separate, additive refresh built from the supplied `chats-main.zip` an
 
 ## Included in this build
 - Mobile-first green/white messaging layout and bottom navigation: Messages, Activity, Profile.
-- Google-inspired sign-in appearance with all visible CHATS branding removed from the sign-in screen. This is **not** Google OAuth; existing Supabase email/password authentication is used.
+- CHATS-branded private sign-in using the existing Supabase email/password accounts; no Google OAuth or public registration.
 - Existing conversation, text messaging, photo/video upload, profile/settings, theme controls and nickname implementation retained.
 - Nickname activity is mirrored into the Activity feed after applying the migrations.
+- Universal back navigation and a floating rounded bottom tab bar.
+- Coordinated per-chat palettes that recolor app surfaces, message bubbles, voice notes, timestamps, nickname notices and media borders.
+- Device-session controls: “Log out other devices” marks other device records, advances the logout generation and requests Supabase refresh-session revocation. Already-open clients sign out on their next security check.
 - Emergency alert button writes an alert to Supabase; a database trigger creates an in-app activity notification for the other profile.
 - Supabase Edge Function source for login and emergency-alert email notifications to `athifahammed2008@gmail.com`.
 
@@ -15,8 +18,12 @@ This is a separate, additive refresh built from the supplied `chats-main.zip` an
 
 ## 2. Run SQL migrations
 In Supabase Dashboard → SQL Editor, run these files in order:
-1. `nickname-feature-migration.sql` (if not already applied; safe to run again)
-2. `app-notifications-migration.sql`
+1. `admin-migration.sql` (required for the OTP-protected admin page)
+2. `nickname-feature-migration.sql` (required for nickname history)
+3. `app-notifications-migration.sql` (requires the nickname tables above)
+4. `full-features-migration.sql` (reply, edit, delete, reactions, bio and login history)
+5. `chat-clears-migration.sql` (required for the existing clear-chat feature)
+6. `device-session-logout-migration.sql` (required for device history and remote sign-out; run after `full-features-migration.sql` so it can upgrade the earlier device table)
 
 The migrations create additional nickname/activity/alert tables and triggers. They do not drop or rewrite existing message records.
 
@@ -28,10 +35,20 @@ Email cannot be sent directly from a static browser app securely. Deploy the Edg
 
 The function uses the caller's Supabase session and keeps the Resend key and service-role key server-side. Without the function and provider secrets, login/alert emails are **not sent**; the app logs the configuration issue and keeps normal messaging available.
 
-## 4. Restrict accounts
+## 4. Configure the OTP-protected admin page
+Deploy `supabase/functions/chats-admin/index.ts` with JWT verification disabled because the function uses its own short-lived OTP token:
+- `ADMIN_SECRET` — random secret with at least 32 characters
+- `RESEND_API_KEY` — the same Resend API key may be reused
+- `MAIL_FROM` — verified sender address
+- `ADMIN_EMAIL` — optional; otherwise `ALERT_EMAIL` is used
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` — Supabase Edge Function environment values; never place them in frontend files
+
+Deploy with `supabase functions deploy chats-admin --no-verify-jwt`. Run `admin-migration.sql` first. Open `/admin.html` over HTTPS to request the email code.
+
+## 5. Restrict accounts
 In Supabase → Authentication → Settings, disable public sign-ups. Hiding the signup UI is not security by itself. Keep only the two intended user accounts and review RLS policies on all existing tables. The browser app cannot safely enforce an exact two-user allowlist on its own.
 
-## 5. Test before publishing
+## 6. Test before publishing
 - Test both existing accounts on a staging copy of the static site.
 - Verify text, photo and video messages and existing history.
 - Verify nickname set/change/remove and Activity feed.
@@ -39,5 +56,8 @@ In Supabase → Authentication → Settings, disable public sign-ups. Hiding the
 - Configure and test the email function before relying on login/emergency emails.
 - Only after all checks pass, publish these files to GitHub Pages.
 
-## Current scope / not yet implemented
-The existing app's text and photo/video messaging are retained. This refresh does not yet implement voice notes, message editing, message reactions, per-message replies/forwarding, or a full device-session manager. Browser screenshot detection is not reliably available on the web, so screenshot alerts cannot be guaranteed. These require separate implementation and testing rather than being represented as complete here.
+## Device-session behavior and limitations
+- The device manager lists browsers/devices that have logged in and provides a **Log out other devices** action.
+- The `revoke_other_devices` database function atomically marks other device records and advances the account logout generation. The app then requests Supabase refresh-session revocation and already-open clients sign out on their next security poll (normally within about 2.5 seconds). Already-issued access JWTs can remain cryptographically valid until expiry; the browser check is not a substitute for an RLS session gate on every database/storage request.
+- This build does not offer a separate revoke button for one specific device; the action signs out all other sessions while keeping the current device connected.
+- Browser screenshot detection is not reliably available on the web, so screenshot alerts cannot be guaranteed.
