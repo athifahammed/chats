@@ -2,13 +2,13 @@
 import {
   db, state, $, h, icon, on, emit, fmtTime, fmtDay, fmtShort, fmtAgo, fmtDuration, sameDate, debounce, uuid,
   displayName, friendlyError, isTouch, initial,
-} from "./core.js";
-import { toast, banner, modal, confirmDialog, promptDialog, popMenu, closeMenu, openViewer, pushBack, busy } from "./ui.js";
+} from "./core.js?v=20261221b";
+import { toast, banner, modal, confirmDialog, promptDialog, popMenu, closeMenu, openViewer, pushBack, busy } from "./ui.js?v=20261221b";
 import {
   messageMediaUrl, openLimitedMedia, avatarNode, uploadFile, mediaPathFor, mimeBase, readMediaSize,
   startRecording, voicePlayer, pauseAllAudio, signedUrl,
-} from "./media.js";
-import { applyChatTheme, openThemePicker, themeName } from "./themes.js";
+} from "./media.js?v=20261221b";
+import { applyChatTheme, openThemePicker, themeName } from "./themes.js?v=20261221b";
 
 const PAGE = 40;
 const QUICK = ["❤️", "😂", "😮", "😢", "🙏", "👍"];

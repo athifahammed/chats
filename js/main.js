@@ -1,12 +1,12 @@
 /* CHATS — application shell: boot, session lifecycle, navigation, badges. */
-import { db, configured, state, $, $$, h, icon, on, emit, friendlyError } from "./core.js";
-import { toast, confirmDialog, closeModal, closeMenu } from "./ui.js";
-import { initAuth, showAuth } from "./auth.js";
-import { initDevices, registerDevice, startDeviceWatch, stopDeviceWatch, endThisDevice, checkSession } from "./devices.js";
-import { initChat, startChat, stopChat, closeConversation, openConversation } from "./chat.js";
-import { initActivity, startActivity, stopActivity } from "./activity.js";
-import { initProfile, applyTheme, renderProfile } from "./profile.js";
-import { avatarNode } from "./media.js";
+import { db, configured, state, $, $$, h, icon, on, emit, friendlyError } from "./core.js?v=20261221b";
+import { toast, confirmDialog, closeModal, closeMenu } from "./ui.js?v=20261221b";
+import { initAuth, showAuth } from "./auth.js?v=20261221b";
+import { initDevices, registerDevice, startDeviceWatch, stopDeviceWatch, endThisDevice, checkSession } from "./devices.js?v=20261221b";
+import { initChat, startChat, stopChat, closeConversation, openConversation } from "./chat.js?v=20261221b";
+import { initActivity, startActivity, stopActivity } from "./activity.js?v=20261221b";
+import { initProfile, applyTheme, renderProfile } from "./profile.js?v=20261221b";
+import { avatarNode } from "./media.js?v=20261221b";
 
 let starting = null;
 

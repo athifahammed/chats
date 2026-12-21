@@ -1,6 +1,6 @@
 /* CHATS — Google-style one-screen sign-in: username, password, Sign in.
    Uses the existing private Supabase username/password accounts. No OAuth. */
-import { db, SUPABASE_URL, SUPABASE_KEY, h, icon, deviceInfo, friendlyError } from "./core.js";
+import { db, SUPABASE_URL, SUPABASE_KEY, h, icon, deviceInfo, friendlyError } from "./core.js?v=20261221b";
 
 const els = {};
 let onSignedIn = null;

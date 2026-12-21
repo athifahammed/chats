@@ -1,6 +1,6 @@
 /* CHATS — device registry, heartbeat and server-side session revocation. */
-import { db, state, h, icon, emit, clientId, deviceInfo, fmtAgo, friendlyError } from "./core.js";
-import { modal, confirmDialog, toast, busy } from "./ui.js";
+import { db, state, h, icon, emit, clientId, deviceInfo, fmtAgo, friendlyError } from "./core.js?v=20261221b";
+import { modal, confirmDialog, toast, busy } from "./ui.js?v=20261221b";
 
 let heartbeatTimer = null;
 let accountChannel = null;

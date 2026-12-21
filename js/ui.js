@@ -1,6 +1,6 @@
 /* CHATS — in-page UI primitives: toasts, banners, modals, sheets, viewer.
    No browser alert/confirm/prompt is ever used. */
-import { h, icon, $, reducedMotion } from "./core.js";
+import { h, icon, $, reducedMotion } from "./core.js?v=20261221b";
 
 const root = () => $("#overlay-root");
 

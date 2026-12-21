@@ -1,8 +1,8 @@
 /* CHATS — chat themes (a shared look for the conversation: background art + bubbles).
    The choice is saved in the chooser's profile (notify_prefs.chat_theme = { id, at });
    the most recent choice of either person wins, so both people see the same theme. */
-import { db, state, h, emit } from "./core.js";
-import { modal, toast } from "./ui.js";
+import { db, state, h, emit } from "./core.js?v=20261221b";
+import { modal, toast } from "./ui.js?v=20261221b";
 
 const svg = (body, size = 120) =>
   `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 ${size} ${size}'>${body}</svg>`)}")`;

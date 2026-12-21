@@ -1,5 +1,5 @@
 /* CHATS — media: signed URLs, uploads with progress, voice recorder/player. */
-import { db, state, h, icon, fmtDuration, SUPABASE_URL, SUPABASE_KEY, uuid } from "./core.js";
+import { db, state, h, icon, fmtDuration, SUPABASE_URL, SUPABASE_KEY, uuid } from "./core.js?v=20261221b";
 
 /* ------------------------------------------------------- signed URLs */
 const urlCache = new Map(); // key bucket/path -> { url, exp }

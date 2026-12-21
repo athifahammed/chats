@@ -1,9 +1,13 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
-<style>:root{color-scheme:light dark;--bg:#fff;--card:#f0f2f5;--text:#111b21;--mut:#54656f;--pri:#00755e}@media(prefers-color-scheme:dark){:root{--bg:#0b141a;--card:#202c33;--text:#e9edef;--mut:#a5b4bc;--pri:#00a884}}
-body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui;display:grid;place-items:center;min-height:100vh}main{width:min(92vw,400px);display:grid;gap:12px;animation:in .3s}@keyframes in{from{opacity:0;transform:translateY(12px)}}
-input,button{font:inherit;padding:13px 16px;border-radius:14px;border:1px solid transparent;background:var(--card);color:var(--text)}button{background:var(--pri);color:#fff;cursor:pointer}button.alt{background:var(--card);color:var(--text)}
-.acc{text-align:left;display:flex;justify-content:space-between}.acc small{color:var(--mut)}#msg{min-height:1.3em;color:var(--mut)}label{display:flex;gap:8px;align-items:center;color:var(--mut)}label input{width:auto}</style></head>
-<body><main id="m"></main><script src="js/config.js"></script><script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CHATS Admin</title>
+<style>:root{color-scheme:light dark;--bg:#f5f6fa;--panel:#fff;--card:#f1f2f7;--line:#e4e6ee;--text:#11131a;--mut:#6b7080;--pri:linear-gradient(135deg,#5b5bf7,#8d5cf6)}@media(prefers-color-scheme:dark){:root{--bg:#0b0c11;--panel:#14161d;--card:#1b1e27;--line:#262a36;--text:#eef0f6;--mut:#9aa0b2}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:grid;place-items:center;min-height:100vh;min-height:100dvh;padding:16px}
+.shell{width:min(100%,420px);background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:24px 20px;box-shadow:0 18px 50px rgba(16,20,40,.14)}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:14px}.logo{width:38px;height:38px;border-radius:12px;background:var(--pri);display:grid;place-items:center;color:#fff;font-weight:700}.top b{font-size:17px}.top small{display:block;color:var(--mut);font-size:12.5px}
+main{display:grid;gap:12px;animation:in .3s}@keyframes in{from{opacity:0;transform:translateY(12px)}}main h2{margin:4px 0 0;font-size:22px}main p.d{margin:0;color:var(--mut);font-size:14px;line-height:1.4}
+input,button{font:inherit;width:100%;padding:13px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--text)}input:focus{outline:2px solid #7b7bff;outline-offset:1px}button{background:var(--pri);border:0;color:#fff;font-weight:600;cursor:pointer}button.alt{background:var(--card);color:var(--text);border:1px solid var(--line);font-weight:500}
+.acc{text-align:left;display:flex;justify-content:space-between;align-items:center;gap:10px}.acc small{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#msg{min-height:1.3em;color:var(--mut);margin:0;font-size:14px}label{display:flex;gap:8px;align-items:center;color:var(--mut);font-size:14px}label input{width:auto}
+a.back{display:block;text-align:center;margin-top:16px;color:var(--mut);font-size:14px;text-decoration:none}a.back:hover{color:var(--text)}</style></head>
+<body><div class="shell"><div class="top"><span class="logo">C</span><span><b>CHATS Admin</b><small>Change passwords and usernames</small></span></div><main id="m"></main><a class="back" href="./">← Back to CHATS</a></div><script src="js/config.js?v=20261221b"></script><script>
 const API = `${window.SUPABASE_URL}/functions/v1/chats-admin`, m = document.getElementById("m");
 let token = "", users = [], busy = false;
 const h = (t, a = {}, ...k) => Object.assign(document.createElement(t), a, { append: undefined }) && (() => { const n = document.createElement(t); Object.assign(n, a); n.append(...k); return n; })();
@@ -15,11 +19,11 @@ async function call(body) {
 const say = t => { const e = document.getElementById("msg"); if (e) e.textContent = t; };
 const msg = () => h("p", { id: "msg" });
 function unlock() {
-  m.replaceChildren(h("h2", {}, "Admin"), h("button", { textContent: "Send code to my email", onclick: async () => { if ((await call({ action: "request_otp" })).ok) code(); } }), msg());
+  m.replaceChildren(h("h2", {}, "Unlock admin"), h("p", { className: "d", textContent: "We'll email a 6-digit code to the admin email address. Enter it on the next screen." }), h("button", { textContent: "Send code to my email", onclick: async () => { if ((await call({ action: "request_otp" })).ok) code(); } }), msg());
 }
 function code() {
   const i = h("input", { placeholder: "6-digit code", inputMode: "numeric", maxLength: 6, autocomplete: "one-time-code" });
-  m.replaceChildren(h("h2", {}, "Enter code"), i, h("button", { textContent: "Unlock", onclick: async () => { const r = await call({ action: "verify_otp", code: i.value }); if (r.token) { token = r.token; list(); } } }), msg());
+  m.replaceChildren(h("h2", {}, "Enter code"), h("p", { className: "d", textContent: "Check your email. The code works for 10 minutes." }), i, h("button", { textContent: "Unlock", onclick: async () => { const r = await call({ action: "verify_otp", code: i.value }); if (r.token) { token = r.token; list(); } } }), msg());
 }
 async function list() {
   const r = await call({ action: "list_users" }); if (!r.users) return unlock(); users = r.users;
@@ -28,7 +32,7 @@ async function list() {
 function edit(u) {
   const name = h("input", { placeholder: "New username (leave empty to keep)", autocapitalize: "none" }), pass = h("input", { type: "password", placeholder: "New password, 6+ characters (optional)", autocomplete: "new-password" });
   const ren = h("input", { type: "checkbox", checked: true });
-  m.replaceChildren(h("h2", {}, u.name || u.email), h("small", {}, `Now: ${u.email}`), name, pass, h("label", {}, ren, "Also change the name shown in chats"),
+  m.replaceChildren(h("h2", {}, u.name || u.email), h("p", { className: "d", textContent: `Signs in as ${u.email}. Type a new password to change it; other devices are signed out.` }), pass, name, h("label", {}, ren, "Also change the name shown in chats"),
     h("button", { textContent: "Save", onclick: async () => { const r = await call({ action: "update_user", id: u.id, username: name.value, password: pass.value, rename_display: ren.checked }); if (r.ok) { say("Saved. Messages and files are untouched."); name.value = pass.value = ""; } } }),
     h("button", { className: "alt", textContent: "Back", onclick: list }), msg());
 }

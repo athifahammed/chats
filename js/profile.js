@@ -1,10 +1,10 @@
 /* CHATS — profile page (Instagram-inspired) and settings. */
-import { db, state, $, h, icon, on, emit, friendlyError, displayName } from "./core.js";
-import { modal, toast, toggleRow, linkRow, busy, confirmDialog } from "./ui.js";
-import { avatarNode, uploadFile, mimeBase } from "./media.js";
-import { openDevices } from "./devices.js";
-import { fetchSharedMedia, mediaTile, editNickname } from "./chat.js";
-import { openThemePicker, currentChoice, themeName } from "./themes.js";
+import { db, state, $, h, icon, on, emit, friendlyError, displayName } from "./core.js?v=20261221b";
+import { modal, toast, toggleRow, linkRow, busy, confirmDialog } from "./ui.js?v=20261221b";
+import { avatarNode, uploadFile, mimeBase } from "./media.js?v=20261221b";
+import { openDevices } from "./devices.js?v=20261221b";
+import { fetchSharedMedia, mediaTile, editNickname } from "./chat.js?v=20261221b";
+import { openThemePicker, currentChoice, themeName } from "./themes.js?v=20261221b";
 
 const els = {};
 let onLogout = null;
@@ -91,6 +91,7 @@ export async function renderProfile() {
       linkRow({ label: "Nickname for your partner", hint: state.other ? (state.other.nickname || "Not set") : "No partner yet", iconName: "tag", onClick: editNickname }),
       linkRow({ label: "Chat theme", hint: state.other ? themeName(currentChoice()?.id) : "No partner yet", iconName: "palette", onClick: openThemePicker })),
     group("Security",
+      linkRow({ label: "Change password (admin page)", hint: "Change passwords and usernames with an email code", iconName: "key", onClick: () => { location.href = "admin.html"; } }),
       linkRow({ label: "Devices", hint: "See where you're signed in and sign devices out", iconName: "laptop", onClick: openDevices })),
     group("", linkRow({ label: "Log out", iconName: "logout", danger: true, onClick: () => onLogout() })));
 

@@ -1,7 +1,7 @@
 /* CHATS — activity feed, in-app notifications, emergency alerts (e-mail via Edge Function). */
-import { db, state, $, h, icon, on, emit, fmtAgo, fmtDay, fmtTime, displayName, friendlyError } from "./core.js";
-import { modal, banner, toast, busy } from "./ui.js";
-import { avatarNode } from "./media.js";
+import { db, state, $, h, icon, on, emit, fmtAgo, fmtDay, fmtTime, displayName, friendlyError } from "./core.js?v=20261221b";
+import { modal, banner, toast, busy } from "./ui.js?v=20261221b";
+import { avatarNode } from "./media.js?v=20261221b";
 
 const A = { items: [], alerts: [], loaded: false, alertBanner: null };
 const els = {};
