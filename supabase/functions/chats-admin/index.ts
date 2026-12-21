@@ -88,6 +88,11 @@ Deno.serve(async (req) => {
     const { error } = await db.auth.admin.updateUserById(current.user.id, patch);
     if (error) return reply({ error: error.message }, 400);
     if (patch.password) await db.auth.admin.signOut(current.user.id, "global").catch(() => {});
+    if (raw && !raw.includes("@")) {
+      // Keep the CHATS login username in step with the renamed account.
+      const { error: mapError } = await db.from("app_accounts").update({ username: raw }).eq("user_id", current.user.id);
+      if (mapError) console.error("app_accounts username sync failed:", mapError.message);
+    }
     if (raw && body.rename_display) await db.from("profiles").update({ display_name: raw.split("@")[0] }).eq("id", current.user.id);
     return reply({ ok: true });
   }

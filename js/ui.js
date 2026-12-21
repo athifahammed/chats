@@ -1,196 +1,435 @@
-/* Interface layer: gestures, sheets, themes, voice, toasts. */
-const ICON = { mic:"M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3", send:"M3 11 21 3l-8 18-2-8-8-2Z", play:"M7 4v16l13-8Z", pause:"M8 5v14M16 5v14", out:"M10 4H5v16h5M14 8l4 4-4 4M8 12h10", chat:"M4 5h16v11H9l-5 4Z", bell:"M6 17V10a6 6 0 0 1 12 0v7H4h16M10 20h4", user:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0" };
-const icon = k => `<svg class="ic" viewBox="0 0 24 24"><path d="${ICON[k]}"/></svg>`;
-const store = (k, v) => v === undefined ? JSON.parse(localStorage.getItem("chats:" + k) || "null") : localStorage.setItem("chats:" + k, JSON.stringify(v));
+/* CHATS — in-page UI primitives: toasts, banners, modals, sheets, viewer.
+   No browser alert/confirm/prompt is ever used. */
+import { h, icon, $, reducedMotion } from "./core.js";
 
-/* Toasts and dialogs inside the page */
-function toast(text) { const t = el("div", "x-toast", String(text)); document.body.append(t); setTimeout(() => t.remove(), 3500); }
-window.alert = toast;
-sendBrowserNotification = async (...a) => toast(a.filter(x => typeof x === "string").join(": ") || "New message");
-function sheet(...nodes) {
-  const back = el("div", "x-back"), box = el("div", "x-sheet");
-  const head = el("div", "x-sheet-head"), grip = el("i", "x-grip"), close = btn("×", () => back.remove(), "x-sheet-close");
-  close.setAttribute("aria-label", "Back / close panel");
-  head.append(grip, close); box.append(head, ...nodes); back.append(box); document.body.append(back);
-  back.addEventListener("click", e => e.target === back && back.remove());
-  return back;
-}
-function ask(message, value) {
-  return new Promise(done => {
-    const input = el("input"), isText = value !== undefined; input.value = value || "";
-    const end = v => { s.remove(); done(v); };
-    const s = sheet(el("p", "", message), ...(isText ? [input] : []), btn(isText ? "Save" : "Confirm", () => end(isText ? input.value : true), "x-primary"), btn("Cancel", () => end(isText ? null : false), "x-row-btn"));
-    s.addEventListener("click", e => e.target === s && done(isText ? null : false));
-  });
-}
-const baseNick = addNicknameEvent;
-addNicknameEvent = async n => { await baseNick(n); toast("Nickname updated and notification sent"); };
+const root = () => $("#overlay-root");
 
-/* Tap, hold, swipe */
-function gestures(node, { tap, hold, swipe }) {
-  let x, y, dx, timer, used;
-  node.onpointerdown = e => { if (e.target.closest("button,.x-voice")) { if (!e.target.closest(".x-voice")) return; } x = e.clientX; y = e.clientY; dx = 0; used = false; timer = setTimeout(() => { used = true; navigator.vibrate?.(15); hold(); }, 450); };
-  node.onpointermove = e => {
-    if (x === undefined) return;
-    const mx = e.clientX - x;
-    if (Math.abs(mx) > 8 || Math.abs(e.clientY - y) > 8) clearTimeout(timer);
-    if (swipe && mx > 8 && mx > Math.abs(e.clientY - y)) { dx = Math.min(mx, 80); node.style.translate = `${dx}px`; }
+/* ------------------------------------------------------------ back stack */
+// Lets the phone/browser Back button close the top-most layer.
+const backStack = [];
+// The browser history mirrors the stack of open layers (conversation, menus,
+// popups) so the hardware/browser Back button closes the top one. History
+// moves are asynchronous, so instead of pairing every push with a back() we
+// reconcile the history depth with the stack, one navigation at a time.
+// (Pairing them raced when a menu closed and a dialog opened in the same tick
+// and could send the page back past the app.)
+let navPending = false;
+const depth = () => (history.state && history.state.chats) || 0;
+if (depth()) history.replaceState({ chats: 0 }, "");
+function syncHistory() {
+  if (navPending) return;
+  const want = backStack.length;
+  let cur = depth();
+  while (cur < want) { cur += 1; history.pushState({ chats: cur }, ""); }
+  if (cur > want) { navPending = true; history.go(want - cur); }
+}
+export function pushBack(onBack) {
+  const entry = { onBack };
+  backStack.push(entry);
+  syncHistory();
+  return () => {
+    const i = backStack.indexOf(entry);
+    if (i === -1) return;
+    backStack.splice(i, 1);
+    syncHistory();
   };
-  node.onpointerup = node.onpointercancel = e => {
-    clearTimeout(timer); node.style.translate = "";
-    if (x !== undefined && e.type === "pointerup" && !used) { if (dx > 50) swipe(); else if (!dx && !e.target.closest("button,audio,video,img,a")) tap?.(); }
-    x = undefined;
+}
+window.addEventListener("popstate", () => {
+  if (navPending) { navPending = false; syncHistory(); return; }
+  // The user pressed Back: close every layer above the new history depth.
+  const cur = depth();
+  while (backStack.length > cur) {
+    const entry = backStack.pop();
+    try { entry.onBack(); } catch (err) { console.error(err); }
+  }
+  syncHistory();
+});
+
+/* ---------------------------------------------------------------- toasts */
+export function toast(text, { kind = "info", action, timeout = 3200 } = {}) {
+  let host = $(".toast-host");
+  if (!host) { host = h("div.toast-host", { role: "status", "aria-live": "polite" }); document.body.append(host); }
+  const ico = { success: "check", error: "info", info: "info" }[kind] || "info";
+  const node = h(`div.toast.toast-${kind}`, icon(ico), h("span.toast-text", text));
+  if (action) node.append(h("button.toast-action", { type: "button", on: { click: () => { action.onClick(); close(); } } }, action.label));
+  host.append(node);
+  requestAnimationFrame(() => node.classList.add("in"));
+  const close = () => { node.classList.remove("in"); node.classList.add("out"); setTimeout(() => node.remove(), 260); };
+  setTimeout(close, timeout);
+  return close;
+}
+
+/* ----------------------------------------------- iOS-style top banners */
+export function banner({ title, body, iconName = "bell", avatar, onClick, timeout = 4500, tone = "" }) {
+  let host = $(".banner-host");
+  if (!host) { host = h("div.banner-host", { "aria-live": "polite" }); document.body.append(host); }
+  while (host.children.length >= 3) host.firstElementChild.remove();
+  const node = h(`button.banner${tone ? "." + tone : ""}`, { type: "button" },
+    avatar || h("span.banner-icon", icon(iconName)),
+    h("span.banner-copy", h("strong", title), body ? h("span", body) : null));
+  const close = () => { node.classList.add("out"); setTimeout(() => node.remove(), 280); };
+  node.addEventListener("click", () => { close(); onClick?.(); });
+  let startY = null;
+  node.addEventListener("pointerdown", (e) => { startY = e.clientY; });
+  node.addEventListener("pointermove", (e) => { if (startY !== null && e.clientY - startY < -20) { startY = null; close(); } });
+  host.append(node);
+  requestAnimationFrame(() => node.classList.add("in"));
+  if (timeout) setTimeout(close, timeout);
+  return close;
+}
+
+/* ---------------------------------------------------------------- modals */
+let currentModal = null;
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * modal({ title, body, actions:[{label, kind, onClick, close:true}], size, dismissible, sheet, onClose, className })
+ * Only one modal is shown at a time — opening a new one closes the previous one.
+ */
+export function modal({ title, subtitle, body, actions = [], dismissible = true, sheet = false, onClose, className = "", iconName, tone } = {}) {
+  if (currentModal) currentModal.close("replaced");
+  const prevFocus = document.activeElement;
+  const titleId = `m-${Math.random().toString(36).slice(2)}`;
+  const card = h(`div.modal-card${sheet ? ".is-sheet" : ""}${className ? "." + className.split(" ").join(".") : ""}`,
+    { role: "dialog", "aria-modal": "true", "aria-labelledby": title ? titleId : null, tabindex: "-1" });
+  if (sheet) card.append(h("div.sheet-grip"));
+  if (iconName) card.append(h(`div.modal-icon${tone ? "." + tone : ""}`, icon(iconName)));
+  if (title) card.append(h("h2.modal-title", { id: titleId }, title));
+  if (subtitle) card.append(h("p.modal-subtitle", subtitle));
+  const content = h("div.modal-body");
+  if (body) content.append(...[].concat(body));
+  card.append(content);
+  const actionRow = h("div.modal-actions");
+  card.append(actionRow);
+
+  const backdrop = h("div.modal-backdrop");
+  const layer = h(`div.modal-layer${sheet ? ".sheet-layer" : ""}`, backdrop, card);
+  root().append(layer);
+  document.body.classList.add("has-modal");
+
+  let closed = false;
+  let releaseBack = null;
+  const api = {
+    el: card, body: content,
+    close(reason = "close") {
+      if (closed) return;
+      closed = true;
+      if (currentModal === api) currentModal = null;
+      layer.classList.remove("in");
+      layer.classList.add("out");
+      document.removeEventListener("keydown", onKey, true);
+      setTimeout(() => { layer.remove(); if (!currentModal) document.body.classList.remove("has-modal"); }, reducedMotion() ? 0 : 220);
+      if (releaseBack && reason !== "back") releaseBack();
+      if (prevFocus && prevFocus.focus && reason !== "replaced") setTimeout(() => prevFocus.focus({ preventScroll: true }), 0);
+      onClose?.(reason);
+    },
+    setActions(list) { renderActions(list); },
+    setBusy(busy, label) {
+      card.classList.toggle("is-busy", !!busy);
+      actionRow.querySelectorAll("button").forEach((b) => { b.disabled = !!busy; });
+      const primary = actionRow.querySelector(".btn-primary, .btn-danger");
+      if (primary && label) {
+        primary.dataset.label = primary.dataset.label || primary.textContent;
+        primary.textContent = busy ? label : primary.dataset.label;
+      }
+    },
+    set dismissible(v) { dismissible = v; },
   };
-  node.oncontextmenu = e => { e.preventDefault(); if (!used) { clearTimeout(timer); hold(); } };
-}
 
-/* Messages */
-const emojis = () => store("emojis") || ["❤️", "😂", "😮", "😢", "🔥", "👍"];
-async function react(m, r) { if (check(await db.rpc("react_message", { mid: m.id, emoji: r }))) loadMessages(); }
-function actions(m, node, full) {
-  const open = node.querySelector(".x-pick"); $$(".x-pick").forEach(n => n.remove()); if (open && !full) return;
-  const pick = el("div", "x-pick");
-  emojis().forEach(r => pick.append(btn(r, () => react(m, r))));
-  pick.append(btn("＋", async () => { const v = await ask("Your reaction emojis, separated by spaces", emojis().join(" ")); if (v?.trim()) store("emojis", v.trim().split(/\s+/).slice(0, 8)); }));
-  if (!full) return node.append(pick);
-  const mine = m.sender_id === state.user.id, row = (t, f) => btn(t, () => { s.remove(); f(); }, "x-row-btn");
-  const list = [row("↩ Reply", () => setMode(m))];
-  if (m.content && m.message_type === "text") list.push(row("⧉ Copy", () => navigator.clipboard.writeText(m.content).then(() => toast("Copied"))));
-  if (m.file_url) list.push(row("⤓ Save", () => saveFile(m)));
-  if (mine && m.message_type === "text") list.push(row("✎ Edit", () => setMode(null, m)));
-  if (mine) list.push(row("🗑 Delete", async () => await ask("Delete for both of you?") && check(await db.rpc("delete_message", { mid: m.id })) && loadMessages()));
-  const s = sheet(pick, ...list); pick.addEventListener("click", () => s.remove());
-}
-function voice(url) {
-  const box = el("div", "x-voice"), a = new Audio(url), line = el("progress"), duration = el("small", "x-voice-time", "0:00 / --:--");
-  line.max = 1; line.value = 0; a.preload = "metadata";
-  const stamp = value => { if (!Number.isFinite(value)) return "--:--"; const n = Math.max(0, Math.floor(value)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
-  const b = btn("", async () => { try { if (a.paused) await a.play(); else a.pause(); } catch { toast("This voice message could not be played."); } });
-  b.innerHTML = icon("play"); b.setAttribute("aria-label", "Play voice message");
-  a.onplay = () => { b.innerHTML = icon("pause"); b.setAttribute("aria-label", "Pause voice message"); };
-  a.onpause = () => { b.innerHTML = icon("play"); b.setAttribute("aria-label", "Play voice message"); };
-  a.onloadedmetadata = () => duration.textContent = `0:00 / ${stamp(a.duration)}`;
-  a.ontimeupdate = () => { line.value = Number.isFinite(a.duration) && a.duration > 0 ? a.currentTime / a.duration : 0; duration.textContent = `${stamp(a.currentTime)} / ${stamp(a.duration)}`; };
-  a.onerror = () => toast("This voice message is unavailable.");
-  box.append(b, line, duration); return box;
-}
-const seenIds = new Set();
-const oldRender = renderMessages;
-renderMessages = function () {
-  oldRender();
-  const nodes = messagesContainer.querySelectorAll(":scope > .message");
-  const lastMine = state.messages.filter(m => m.sender_id === state.user.id).at(-1);
-  let prev = 0;
-  state.messages.forEach((m, i) => {
-    const node = nodes[i]; if (!node) return;
-    const at = new Date(m.created_at);
-    if (at - prev > 3600000) node.before(el("div", "x-date", at.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
-    prev = at;
-    if (!seenIds.has(m.id)) { node.classList.add("x-new"); seenIds.add(m.id); }
-    if (m.message_type === "audio") node.querySelector(".message-bubble")?.replaceWith(voice(m.file_url));
-    const q = state.messages.find(x => x.id === m.reply_to);
-    if (q) {
-      const quote = el("div", "x-quote", q.content || (q.message_type === "image" ? "Photo" : q.message_type === "video" ? "Video" : "Voice message"));
-      quote.tabIndex = 0; quote.setAttribute("role", "button"); quote.setAttribute("aria-label", "Jump to replied message");
-      const jump = () => { const target = document.getElementById(`message-${q.id}`); if (!target) { toast("Original message is not in the loaded conversation."); return; } target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }); target.classList.add("x-highlight"); setTimeout(() => target.classList.remove("x-highlight"), 1400); };
-      quote.addEventListener("click", jump); quote.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); jump(); } });
-      node.prepend(quote);
-    }
-    const st = node.querySelector(".message-status");
-    if (st) st.textContent = m !== lastMine ? "" : m.read_at ? `Seen ${formatMessageTime(m.read_at)}` : "Sent";
-    if (m.edited_at && !m.deleted_at) node.querySelector(".message-meta")?.append(" edited");
-    const r = Object.values(m.reactions || {}); if (r.length) node.append(el("div", "x-reacts", r.join(" ")));
-    if (!m.deleted_at) gestures(node, { tap: () => actions(m, node), hold: () => actions(m, node, true), swipe: () => setMode(m) });
-  });
-};
-
-/* Voice recording with a local preview before upload. */
-let rec, tick;
-const mic = btn("", async () => {
-  if (!state.selectedUser || rec) return;
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { toast("Voice recording is not supported in this browser."); return; }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), to = state.selectedUser.id, parts = [];
-    rec = new MediaRecorder(stream); let keep = false, sec = 0;
-    const time = el("span", "", "0:00"), recordingBar = el("div", "x-rec"), wave = el("div", "x-wave");
-    for (let i = 0; i < 24; i++) { const w = el("i"); w.style.animationDelay = `${i * -0.13}s`; wave.append(w); }
-    const stop = btn("Stop", () => { keep = true; if (rec?.state === "recording") rec.stop(); }, "x-primary");
-    const cancel = btn("✕", () => { keep = false; if (rec?.state === "recording") rec.stop(); }, "x-row-btn");
-    recordingBar.append(cancel, time, wave, stop); messageForm.before(recordingBar); messageForm.classList.add("hidden");
-    tick = setInterval(() => { sec++; time.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; }, 1000);
-    rec.ondataavailable = e => { if (e.data?.size) parts.push(e.data); };
-    rec.onstop = () => {
-      clearInterval(tick); stream.getTracks().forEach(t => t.stop());
-      const type = rec?.mimeType || parts[0]?.type || "audio/webm";
-      const blob = new Blob(parts, { type }); rec = null;
-      if (!keep || !blob.size) { recordingBar.remove(); messageForm.classList.remove("hidden"); return; }
-      const previewUrl = URL.createObjectURL(blob), preview = el("audio");
-      preview.src = previewUrl; preview.controls = true; preview.preload = "metadata";
-      const discard = btn("Discard", () => { URL.revokeObjectURL(previewUrl); recordingBar.remove(); messageForm.classList.remove("hidden"); }, "x-row-btn");
-      const send = btn("Send voice note", async () => {
-        send.disabled = true; send.textContent = "Sending…";
-        let uploadedPath = null;
-        const files = db.storage.from("chat-files");
-        try {
-          const ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
-          uploadedPath = `${state.user.id}/voice-${Date.now()}.${ext}`;
-          const uploaded = await files.upload(uploadedPath, blob, { contentType: type, upsert: false });
-          if (uploaded.error) throw uploaded.error;
-          const url = files.getPublicUrl(uploadedPath).data.publicUrl;
-          const saved = await db.from("messages").insert({ sender_id: state.user.id, receiver_id: to, message_type: "audio", content: "Voice message", file_url: url, file_size: blob.size });
-          if (saved.error) throw saved.error;
-          URL.revokeObjectURL(previewUrl); recordingBar.remove(); messageForm.classList.remove("hidden"); await loadMessages();
-        } catch (error) {
-          if (uploadedPath) { try { await files.remove([uploadedPath]); } catch { /* Keep the primary send error visible. */ } }
-          send.disabled = false; send.textContent = "Try again"; toast(error.message || "Voice message upload failed.");
+  function renderActions(list) {
+    actionRow.replaceChildren(...list.map((a) => {
+      const b = h(`button.btn.btn-${a.kind || "ghost"}`, { type: "button", disabled: a.disabled }, a.label);
+      b.addEventListener("click", async () => {
+        if (a.onClick) {
+          const r = await a.onClick(api, b);
+          if (r === false) return;
         }
-      }, "x-primary");
-      recordingBar.replaceChildren(el("strong", "", "Preview voice message"), preview, discard, send);
-    };
-    rec.start();
-  } catch (error) { toast(error?.message?.includes("Permission") ? "Allow microphone access to record." : "Could not start voice recording."); }
-});
-mic.innerHTML = icon("mic"); mic.setAttribute("aria-label", "Record voice message"); sendButton.before(mic); sendButton.innerHTML = icon("send");
+        if (a.close !== false) api.close("action");
+      });
+      return b;
+    }));
+    actionRow.hidden = list.length === 0;
+  }
+  renderActions(actions);
 
-/* Pin chats (hold a chat) */
-const oldUsers = renderUsers;
-renderUsers = function () {
-  oldUsers();
-  const items = [...usersList.children], list = state.filteredUsers.length ? state.filteredUsers : state.users, pins = store("pins") || [];
-  const toggle = id => { const p = store("pins") || []; store("pins", p.includes(id) ? p.filter(x => x !== id) : [...p, id]); renderUsers(); };
-  items.forEach((n, i) => { const u = list[i]; if (u) gestures(n, { hold: () => { const s = sheet(btn(pins.includes(u.id) ? "Unpin chat" : "📌 Pin chat", () => { s.remove(); toggle(u.id); }, "x-row-btn")); } }); });
-  items.filter((n, i) => pins.includes(list[i]?.id)).reverse().forEach(n => { n.classList.add("x-pinned"); usersList.prepend(n); });
-};
+  function onKey(e) {
+    if (e.key === "Escape" && dismissible) { e.stopPropagation(); api.close("escape"); }
+    if (e.key === "Tab") {
+      const items = [...card.querySelectorAll(FOCUSABLE)].filter((n) => n.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  }
+  document.addEventListener("keydown", onKey, true);
+  backdrop.addEventListener("click", () => dismissible && api.close("backdrop"));
+  if (sheet) enableSheetDrag(card, () => dismissible && api.close("swipe"));
 
-/* Chat theme (saved on this device) and chat info */
-const SWATCH = ["#3797f0", "#7b4dff", "#e1306c", "#12a57a", "#f26b21"];
-function paint() { const c = store("color:" + state.selectedUser?.id); c ? chatPanel.style.setProperty("--message-me", c) : chatPanel.style.removeProperty("--message-me"); }
-const oldOpen = openChat;
-openChat = async u => { await oldOpen(u); paint(); };
-$(".chat-user-info").addEventListener("click", async () => {
-  const u = state.selectedUser; if (!u) return;
-  const [p, n] = await Promise.all([db.from("profiles").select("*").eq("id", u.id).single(), db.from("chat_nicknames").select("nickname").eq("owner_id", u.id).eq("set_by", state.user.id).maybeSingle()]);
-  const pic = el(p.data?.avatar_url ? "img" : "div", "x-avatar"); p.data?.avatar_url ? pic.src = p.data.avatar_url : pic.textContent = getInitial(p.data?.display_name || "?");
-  const colors = picker(u.id);
-  const row = (t, f) => btn(t, () => { s.remove(); f(); }, "x-row-btn");
-  const s = sheet(pic, el("h2", "", n.data?.nickname || p.data?.display_name), el("p", "x-row", `Name: ${p.data?.display_name}`), el("p", "x-row", `Nickname: ${n.data?.nickname || "none"}`),
-    colors, el("p", "x-row", lastOut(p.data)), row("✎ Change nickname", () => nicknameButton.click()), row("🖼 Shared media", openGallery), row("🗑 Clear chat", () => clearChatButton.click()));
-});
-function openGallery() {
-  const grid = el("div", "x-grid");
-  state.messages.filter(m => m.file_url && ["image", "video"].includes(m.message_type)).forEach(m => { const n = el(m.message_type === "image" ? "img" : "video"); n.src = m.file_url; n.onclick = () => openMedia(m); grid.append(n); });
-  sheet(el("h2", "", "Shared media"), grid.children.length ? grid : el("p", "", "No photos or videos yet."));
+  releaseBack = pushBack(() => { if (dismissible) api.close("back"); else releaseBack = pushBack(() => {}); });
+  currentModal = api;
+  requestAnimationFrame(() => {
+    layer.classList.add("in");
+    const auto = card.querySelector("[autofocus]") || card.querySelector("input, textarea") || card.querySelector(".btn-primary") || card;
+    auto.focus({ preventScroll: true });
+  });
+  return api;
 }
 
-/* Two themes, nav icons, movable logout */
-themeSelect.replaceChildren(new Option("Light", "light"), new Option("Dark", "dark"));
-const theme = localStorage.getItem("chats_theme") === "light" ? "light" : "dark";
-localStorage.setItem("chats_theme", theme); themeSelect.value = theme; applyTheme(theme);
-[["#nav-messages", "chat", "Chats"], ["#nav-notifications", "bell", "Activity"], ["#nav-profile", "user", "Profile"]].forEach(([id, k, t]) => $(id).innerHTML = `${icon(k)}<span>${t}</span>`);
-const fab = btn("", () => {}, "x-fab hidden"); fab.innerHTML = icon("out"); fab.ariaLabel = "Log out"; document.body.append(fab);
-let moved = false, start;
-fab.onpointerdown = e => { start = [e.clientX, e.clientY]; moved = false; fab.setPointerCapture(e.pointerId); };
-fab.onpointermove = e => { if (!start || (!moved && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 8)) return; moved = true; Object.assign(fab.style, { left: `${Math.max(0, Math.min(innerWidth - 46, e.clientX - 23))}px`, top: `${Math.max(0, Math.min(innerHeight - 46, e.clientY - 23))}px`, right: "auto", bottom: "auto" }); };
-fab.onpointerup = () => start = null;
-fab.onclick = () => !moved && logoutButton.click();
-setInterval(() => fab.classList.toggle("hidden", !state.user), 800);
+function enableSheetDrag(card, onDismiss) {
+  let y0 = null, dy = 0;
+  const grip = card.querySelector(".sheet-grip");
+  const start = (e) => { y0 = e.clientY; dy = 0; card.style.transition = "none"; grip.setPointerCapture?.(e.pointerId); };
+  const move = (e) => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); card.style.transform = `translateY(${dy}px)`; };
+  const end = () => {
+    if (y0 === null) return;
+    y0 = null; card.style.transition = ""; card.style.transform = "";
+    if (dy > 90) onDismiss();
+  };
+  grip?.addEventListener("pointerdown", start);
+  grip?.addEventListener("pointermove", move);
+  grip?.addEventListener("pointerup", end);
+  grip?.addEventListener("pointercancel", end);
+}
+
+export const closeModal = () => currentModal?.close("programmatic");
+export const hasModal = () => !!currentModal;
+
+export function confirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false, iconName, tone }) {
+  return new Promise((resolve) => {
+    let done = false;
+    modal({
+      title, iconName, tone,
+      body: message ? h("p.modal-text", message) : null,
+      actions: [
+        { label: cancelLabel, kind: "ghost", onClick: () => { done = true; resolve(false); } },
+        { label: confirmLabel, kind: danger ? "danger" : "primary", onClick: () => { done = true; resolve(true); } },
+      ],
+      onClose: () => { if (!done) resolve(false); },
+    });
+  });
+}
+
+export function promptDialog({ title, message, label, value = "", placeholder = "", maxLength = 100, confirmLabel = "Save", allowEmpty = true, validate }) {
+  return new Promise((resolve) => {
+    let done = false;
+    const input = h("input.field-input", { value, placeholder: placeholder || " ", maxLength, autocomplete: "off", autofocus: true, id: "prompt-input" });
+    const counter = h("span.field-counter", `${value.length}/${maxLength}`);
+    const err = h("p.field-error", { role: "alert" });
+    input.addEventListener("input", () => { counter.textContent = `${input.value.length}/${maxLength}`; err.textContent = ""; input.parentElement.classList.remove("has-error"); });
+    const submit = () => {
+      const v = input.value.trim();
+      const problem = (!allowEmpty && !v) ? "This can't be empty." : validate?.(v);
+      if (problem) { err.textContent = problem; input.parentElement.classList.add("has-error"); return false; }
+      done = true; resolve(v); return true;
+    };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (submit()) m.close("action"); } });
+    const m = modal({
+      title,
+      body: [message ? h("p.modal-text", message) : null,
+        h("label.field", { for: "prompt-input" }, input, h("span.field-label", label || title), counter), err],
+      actions: [
+        { label: "Cancel", kind: "ghost", onClick: () => { done = true; resolve(null); } },
+        { label: confirmLabel, kind: "primary", onClick: () => submit() },
+      ],
+      onClose: () => { if (!done) resolve(null); },
+    });
+  });
+}
+
+/* --------------------------------------------- floating context menus */
+let currentMenu = null;
+export function closeMenu() { currentMenu?.close(); }
+/**
+ * popMenu({ anchor | point:{x,y}, items:[{label, icon, danger, onClick, hidden}], header: Node })
+ */
+export function popMenu({ anchor, point, items, header, className = "" }) {
+  closeMenu();
+  const menu = h(`div.pop-menu${className ? "." + className : ""}`, { role: "menu" });
+  if (header) menu.append(header);
+  const list = items.filter((i) => i && !i.hidden);
+  list.forEach((item) => {
+    if (item.separator) { menu.append(h("div.pop-sep")); return; }
+    const b = h(`button.pop-item${item.danger ? ".danger" : ""}`, { type: "button", role: "menuitem" },
+      h("span", item.label), item.icon ? icon(item.icon) : null);
+    b.addEventListener("click", () => { close(); item.onClick?.(); });
+    menu.append(b);
+  });
+  const shade = h("div.pop-shade");
+  const layer = h("div.pop-layer", shade, menu);
+  root().append(layer);
+  const rect = anchor ? anchor.getBoundingClientRect() : { left: point.x, right: point.x, top: point.y, bottom: point.y };
+  const mw = menu.offsetWidth, mh = menu.offsetHeight, vw = innerWidth, vh = innerHeight;
+  let left = Math.min(Math.max(8, (anchor ? rect.right - mw : rect.left)), vw - mw - 8);
+  let top = rect.bottom + 6;
+  if (top + mh > vh - 8) top = Math.max(8, rect.top - mh - 6);
+  menu.style.left = `${left}px`; menu.style.top = `${top}px`;
+  menu.style.transformOrigin = `${rect.left + 10 - left}px ${top > rect.top ? 0 : mh}px`;
+  const onKey = (e) => {
+    if (e.key === "Escape") { e.stopPropagation(); close(); }
+    const btns = [...menu.querySelectorAll(".pop-item")];
+    const i = btns.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); btns[(i + 1) % btns.length]?.focus(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); btns[(i - 1 + btns.length) % btns.length]?.focus(); }
+  };
+  document.addEventListener("keydown", onKey, true);
+  shade.addEventListener("pointerdown", (e) => { e.preventDefault(); close(); });
+  let closed = false;
+  const release = pushBack(() => close(true));
+  function close(fromBack) {
+    if (closed) return; closed = true;
+    document.removeEventListener("keydown", onKey, true);
+    layer.classList.add("out");
+    setTimeout(() => layer.remove(), 160);
+    if (!fromBack) release();
+    if (currentMenu?.layer === layer) currentMenu = null;
+  }
+  currentMenu = { close: () => close(), layer };
+  requestAnimationFrame(() => { layer.classList.add("in"); menu.querySelector(".pop-item")?.focus({ preventScroll: true }); });
+  return currentMenu;
+}
+
+/* ------------------------------------------------- full-screen viewer */
+/**
+ * openViewer({ type: 'image'|'video', src, caption, badge, allowDownload, onDownload, onClose })
+ */
+export function openViewer({ type, src, caption, badge, allowDownload, onDownload, onClose }) {
+  closeMenu();
+  const stage = h("div.viewer-stage");
+  let media;
+  if (type === "video") {
+    media = h("video.viewer-media", { src, controls: true, autoplay: true, playsInline: true });
+    media.setAttribute("controlsList", allowDownload ? "" : "nodownload");
+  } else {
+    media = h("img.viewer-media", { src, alt: caption || "Photo", draggable: false });
+  }
+  media.addEventListener("contextmenu", (e) => { if (!allowDownload) e.preventDefault(); });
+  stage.append(media);
+
+  const zoomLabel = h("span.viewer-zoom-label", "100%");
+  const top = h("div.viewer-top",
+    h("button.viewer-btn", { type: "button", "aria-label": "Close", on: { click: () => close() } }, icon("close")),
+    h("div.viewer-caption", caption ? h("strong", caption) : null, badge ? h("span.viewer-badge", badge) : null),
+    h("div.viewer-tools",
+      type === "image" ? h("button.viewer-btn", { type: "button", "aria-label": "Zoom out", on: { click: () => zoomBy(1 / 1.5) } }, icon("zoomOut")) : null,
+      type === "image" ? zoomLabel : null,
+      type === "image" ? h("button.viewer-btn", { type: "button", "aria-label": "Zoom in", on: { click: () => zoomBy(1.5) } }, icon("zoomIn")) : null,
+      allowDownload ? h("button.viewer-btn", { type: "button", "aria-label": "Download", on: { click: () => onDownload?.() } }, icon("download")) : null));
+  const layer = h("div.viewer", { role: "dialog", "aria-modal": "true", "aria-label": "Media viewer", tabindex: "-1" }, top, stage);
+  root().append(layer);
+  document.body.classList.add("has-viewer");
+
+  // zoom / pan
+  let scale = 1, tx = 0, ty = 0;
+  const pointers = new Map();
+  let pinchStart = null, panStart = null, lastTap = 0, swipeY = 0, downOnBackdrop = true;
+  const apply = () => {
+    media.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+    layer.classList.toggle("zoomed", scale > 1.01);
+  };
+  const clamp = () => {
+    scale = Math.min(6, Math.max(1, scale));
+    if (scale === 1) { tx = 0; ty = 0; }
+    const r = media.getBoundingClientRect();
+    const maxX = Math.max(0, (r.width - stage.clientWidth) / 2 + 40), maxY = Math.max(0, (r.height - stage.clientHeight) / 2 + 40);
+    tx = Math.min(maxX, Math.max(-maxX, tx)); ty = Math.min(maxY, Math.max(-maxY, ty));
+  };
+  function zoomBy(f) { scale *= f; clamp(); apply(); }
+
+  if (type === "image") {
+    stage.addEventListener("wheel", (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+    stage.addEventListener("pointerdown", (e) => {
+      downOnBackdrop = e.target === stage;
+      stage.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinchStart = { d: Math.hypot(a.x - b.x, a.y - b.y), scale };
+      } else {
+        panStart = { x: e.clientX, y: e.clientY, tx, ty };
+        const now = Date.now();
+        if (now - lastTap < 280) { scale = scale > 1 ? 1 : 2.5; clamp(); media.style.transition = "transform .22s ease"; apply(); setTimeout(() => (media.style.transition = ""), 240); }
+        lastTap = now;
+      }
+    });
+    stage.addEventListener("pointermove", (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2 && pinchStart) {
+        const [a, b] = [...pointers.values()];
+        scale = pinchStart.scale * (Math.hypot(a.x - b.x, a.y - b.y) / pinchStart.d);
+        clamp(); apply();
+      } else if (panStart) {
+        if (scale > 1) { tx = panStart.tx + (e.clientX - panStart.x); ty = panStart.ty + (e.clientY - panStart.y); clamp(); apply(); }
+        else { swipeY = e.clientY - panStart.y; media.style.transform = `translateY(${Math.max(0, swipeY)}px)`; layer.style.setProperty("--fade", String(Math.max(0.3, 1 - Math.max(0, swipeY) / 400))); }
+      }
+    });
+    const up = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinchStart = null;
+      if (pointers.size === 0) {
+        if (scale === 1 && swipeY > 120) { close(); return; }
+        swipeY = 0; layer.style.removeProperty("--fade"); panStart = null; apply();
+      }
+    };
+    stage.addEventListener("pointerup", up);
+    stage.addEventListener("pointercancel", up);
+  }
+  // Pointer capture retargets the click to the stage, so remember where the
+  // press started: only a tap on the empty backdrop closes the viewer.
+  stage.addEventListener("click", (e) => { if (e.target === stage && downOnBackdrop && scale === 1) close(); });
+
+  const onKey = (e) => {
+    if (e.key === "Escape") { e.stopPropagation(); close(); }
+    if (type === "image" && (e.key === "+" || e.key === "=")) zoomBy(1.25);
+    if (type === "image" && e.key === "-") zoomBy(0.8);
+  };
+  document.addEventListener("keydown", onKey, true);
+  const release = pushBack(() => close(true));
+  let closed = false;
+  function close(fromBack) {
+    if (closed) return; closed = true;
+    document.removeEventListener("keydown", onKey, true);
+    if (media.tagName === "VIDEO") media.pause();
+    layer.classList.add("out");
+    setTimeout(() => { layer.remove(); document.body.classList.remove("has-viewer"); }, 200);
+    if (!fromBack) release();
+    onClose?.();
+  }
+  requestAnimationFrame(() => { layer.classList.add("in"); layer.focus({ preventScroll: true }); });
+  return { close };
+}
+
+/* ------------------------------------------------- button busy state */
+export function busy(button, isBusy, label) {
+  if (!button) return;
+  if (isBusy) {
+    button.dataset.label = button.dataset.label || button.innerHTML;
+    button.disabled = true;
+    button.classList.add("is-busy");
+    button.innerHTML = `<span class="spinner" aria-hidden="true"></span>${label ? `<span>${label}</span>` : ""}`;
+  } else {
+    button.disabled = false;
+    button.classList.remove("is-busy");
+    if (button.dataset.label) button.innerHTML = button.dataset.label;
+    delete button.dataset.label;
+  }
+}
+
+/* Small helpers for list settings rows */
+export function toggleRow({ label, hint, checked, onChange, iconName, id }) {
+  const input = h("input.switch-input", { type: "checkbox", checked: !!checked, id, role: "switch" });
+  input.addEventListener("change", () => onChange(input.checked, input));
+  return h("label.set-row", { for: id },
+    iconName ? h("span.set-icon", icon(iconName)) : null,
+    h("span.set-copy", h("strong", label), hint ? h("small", hint) : null),
+    h("span.switch", input, h("span.switch-track", h("span.switch-thumb"))));
+}
+export function linkRow({ label, hint, value, onClick, iconName, danger }) {
+  return h(`button.set-row.is-link${danger ? ".danger" : ""}`, { type: "button", on: { click: onClick } },
+    iconName ? h("span.set-icon", icon(iconName)) : null,
+    h("span.set-copy", h("strong", label), hint ? h("small", hint) : null),
+    value ? h("span.set-value", value) : null,
+    danger ? null : icon("chevron", "set-chevron"));
+}

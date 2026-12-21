@@ -26,10 +26,10 @@ async function list() {
   m.replaceChildren(h("h2", {}, "Choose account"), ...users.map(u => h("button", { className: "alt acc", onclick: () => edit(u) }, h("span", {}, u.name || "Account"), h("small", {}, u.email))), msg());
 }
 function edit(u) {
-  const name = h("input", { placeholder: "New username (leave empty to keep)", autocapitalize: "none" }), pass = h("input", { type: "password", placeholder: "New password, 6–72 characters (optional)", autocomplete: "new-password", minLength: 6, maxLength: 72 });
+  const name = h("input", { placeholder: "New username (leave empty to keep)", autocapitalize: "none" }), pass = h("input", { type: "password", placeholder: "New password, 6+ characters (optional)", autocomplete: "new-password" });
   const ren = h("input", { type: "checkbox", checked: true });
   m.replaceChildren(h("h2", {}, u.name || u.email), h("small", {}, `Now: ${u.email}`), name, pass, h("label", {}, ren, "Also change the name shown in chats"),
-    h("button", { textContent: "Save", onclick: async () => { if (pass.value && (pass.value.length < 6 || pass.value.length > 72)) { say("Password must be between 6 and 72 characters."); pass.focus(); return; } const r = await call({ action: "update_user", id: u.id, username: name.value, password: pass.value, rename_display: ren.checked }); if (r.ok) { say("Saved. Messages and files are untouched."); name.value = pass.value = ""; } } }),
+    h("button", { textContent: "Save", onclick: async () => { const r = await call({ action: "update_user", id: u.id, username: name.value, password: pass.value, rename_display: ren.checked }); if (r.ok) { say("Saved. Messages and files are untouched."); name.value = pass.value = ""; } } }),
     h("button", { className: "alt", textContent: "Back", onclick: list }), msg());
 }
 unlock();

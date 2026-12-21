@@ -2,596 +2,238 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-
-  <meta
-    name="viewport"
-    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
-  >
-
-  <meta name="theme-color" content="#f3f7f5">
-
-  <meta
-    name="description"
-    content="A private space for your conversations"
-  >
-
-  <title>CHATS — Private Messaging</title>
-
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/features.css">
-  <link rel="stylesheet" href="css/wa.css">
-  <link rel="stylesheet" href="css/stage-a.css">
-  <link rel="stylesheet" href="css/production-polish.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f5f6fa">
+  <meta name="description" content="A private space for your conversations">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>CHATS</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("chats_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.dataset.theme = t === "dark" ? "dark" : "light";
+      } catch (e) { document.documentElement.dataset.theme = "light"; }
+    })();
+  </script>
+  <link rel="stylesheet" href="css/app.css">
 </head>
-
-<body>
-
-  <!-- =========================================================
-       AUTH SCREEN
-  ========================================================== -->
-
-  <section id="auth" class="screen">
-    <div class="google-auth-card" aria-labelledby="signin-title">
-      <div class="google-auth-intro">
-        <div class="chats-auth-mark" aria-hidden="true">♡</div>
-        <p class="chats-auth-eyebrow">YOUR PRIVATE SPACE</p>
-        <h1 id="signin-title">Welcome back</h1>
-        <p class="google-subtitle">Sign in to continue to CHATS.</p>
-      </div>
-
-      <div class="google-auth-form-panel">
-        <form id="login-form" autocomplete="on">
-          <label class="google-field" for="login-email">
-            <span class="google-field-label">Username</span>
-            <input id="login-email" name="username" type="text" placeholder=" " autocomplete="username" spellcheck="false" required>
-          </label>
-          <div class="google-field google-password-field">
-            <label class="google-field-label" for="login-password">Password</label>
-            <input id="login-password" name="password" type="password" placeholder=" " autocomplete="current-password" required>
-            <button class="password-visibility" id="password-visibility" type="button" aria-label="Show password" aria-pressed="false">Show</button>
-          </div>
-          <p class="google-helper">Your conversations are waiting for you.</p>
-          <div class="google-actions">
-            <span class="google-private-note"> </span>
-            <button class="google-next-button" type="submit" id="login-button">Sign in</button>
-          </div>
-        </form>
-        <div id="auth-message" class="message-area google-auth-message" aria-live="polite"></div>
-      </div>
-
-      <!-- Legacy signup elements remain hidden for compatibility; public signup is not exposed. -->
-      <div class="hidden" aria-hidden="true">
-        <div class="auth-tabs">
-          <button type="button" class="auth-tab active" data-tab="login">Login</button>
-          <button type="button" class="auth-tab" data-tab="signup">Create account</button>
-        </div>
-        <form id="signup-form" class="auth-form hidden">
-          <input id="signup-name" type="text">
-          <input id="signup-email" type="email">
-          <input id="signup-password" type="password">
-          <button id="signup-button" type="submit">Create account</button>
-        </form>
-      </div>
-    </div>
-    
-  </section>
-
-  <section
-    id="app"
-    class="app hidden"
-  >
-
-    <!-- =======================================================
-         TOP HEADER
-    ======================================================== -->
-
-    <header class="top-header">
-
-      <div class="header-inner">
-
-        <button id="global-back-button" class="global-back-button hidden" type="button" aria-label="Go back" title="Back">‹</button>
-        <div class="app-logo">
-          CHATS
-        </div>
-
-        <div
-          id="connection-status"
-          class="connection-status"
-        >
-          Connecting...
-        </div>
-
-      </div>
-
-    </header>
-
-
-
-    <!-- =======================================================
-         MAIN CONTENT
-    ======================================================== -->
-
-    <main
-      id="main-layout"
-      class="main-layout"
-    >
-
-
-      <!-- =====================================================
-           USERS / HOME PANEL
-      ====================================================== -->
-
-      <aside
-        id="users-panel"
-        class="users-panel"
-      >
-
-        <!-- Users Header -->
-
-        <div class="users-header"><div><h2>Chats</h2><small id="my-display-name">Loading...</small></div><button id="profile-button" type="button" class="header-button" aria-label="Settings">⋮</button></div>
-<div class="search-container"><input id="user-search" type="search" autocomplete="off" placeholder="Search"></div>
-<div class="w-chips"><button type="button" class="on" data-f="all">All</button><button type="button" data-f="unread">Unread</button><button type="button" data-f="pinned">Pinned</button></div>
-<!-- Users List -->
-
-        <div
-          id="users-list"
-          class="users-list"
-        >
-
-          <div class="loading-state">
-            Loading people...
-          </div>
-
-        </div>
-
-      </aside>
-
-
-
-      <!-- =====================================================
-           CHAT PANEL
-      ====================================================== -->
-
-      <section
-        id="chat-panel"
-        class="chat-panel"
-      >
-
-
-        <!-- Chat Header -->
-
-        <div class="chat-header">
-
-          <button
-            id="back-button"
-            type="button"
-            class="icon-button mobile-only"
-            aria-label="Back to users"
-          >
-            ‹
-          </button>
-
-
-          <!-- Selected User Avatar -->
-
-          <div
-            id="chat-avatar"
-            class="avatar chat-avatar"
-          >
-            ?
-          </div>
-
-
-          <!-- Selected User Information -->
-
-          <div class="chat-user-info">
-
-            <strong id="chat-user-name">
-              Select a person
-            </strong>
-
-            <small id="chat-user-status">
-              Choose someone to start chatting
-            </small>
-
-          </div>
-
-
-          <button id="nickname-button" type="button" class="icon-button nickname-button" aria-label="Set nickname" title="Set nickname">✎</button>
-          <button id="emergency-alert-button" type="button" class="alert-action" aria-label="Send alert">⚠ Alert</button>
-
-          <!-- Chat Menu -->
-
-          <div class="chat-menu-wrapper">
-
-            <button
-              id="chat-menu-button"
-              type="button"
-              class="icon-button"
-              aria-label="Chat menu"
-              aria-expanded="false"
-            >
-              ⋮
-            </button>
-
-
-            <div
-              id="chat-menu"
-              class="chat-menu hidden"
-            >
-
-              <button
-                id="clear-chat-button"
-                type="button"
-                class="danger-menu-button"
-              >
-                Clear chat
-              </button>
-
-            </div>
-
-          </div>
-
-        </div>
-
-
-
-        <!-- ===================================================
-             MESSAGES
-        ==================================================== -->
-
-        <div
-          id="messages"
-          class="messages"
-        >
-
-          <div class="empty-chat">
-
-            <div class="empty-chat-icon">
-              💬
-            </div>
-
-            <h3>
-              Your messages
-            </h3>
-
-            <p>
-              Select a person to start a private conversation.
-            </p>
-
-          </div>
-
-        </div>
-
-
-
-        <!-- ===================================================
-             UPLOAD STATUS
-        ==================================================== -->
-
-        <div
-          id="upload-status"
-          class="upload-status"
-          aria-live="polite"
-        ></div>
-
-
-
-        <!-- ===================================================
-             MESSAGE COMPOSER
-        ==================================================== -->
-
-        <form id="message-form" class="message-composer"><div class="w-pill"><input id="message-input" type="text" maxlength="2000" autocomplete="off" placeholder="Message" disabled>
-<label for="media-input" class="attachment-button" title="Send photo or video">📎<input id="media-input" type="file" accept="image/*,video/*" multiple hidden></label></div>
-<button id="send-button" type="submit" class="send-button" disabled aria-label="Send message">➤</button></form>
-
-      </section>
-
-
-
-      <section id="notifications-panel" class="notifications-panel hidden" aria-label="Notifications">
-        <div class="notifications-heading"><h2>Activity</h2><button id="refresh-notifications" class="text-action" type="button">Refresh</button></div>
-        <div id="notifications-list" class="notifications-list"><p class="muted">Your activity will appear here.</p></div>
-      </section>
-
-      <!-- =====================================================
-           PROFILE / SETTINGS
-      ====================================================== -->
-
-      <section
-        id="settings-panel"
-        class="settings-panel hidden"
-      >
-
-        <div class="settings-card">
-
-
-          <!-- Settings Header -->
-
-          <div class="settings-header">
-
-            <button
-              id="close-settings-button"
-              type="button"
-              class="icon-button"
-              aria-label="Close settings"
-            >
-              ‹
-            </button>
-
-            <h2>
-              Profile & Settings
-            </h2>
-
-          </div>
-
-
-
-          <!-- =================================================
-               PROFILE PICTURE
-          ================================================== -->
-
-          <div class="profile-picture-section">
-
-            <div class="profile-picture-wrapper">
-
-              <div
-                id="profile-avatar"
-                class="profile-avatar"
-              >
-                U
-              </div>
-
-
-              <label
-                for="profile-picture-input"
-                class="profile-picture-edit"
-                title="Change profile picture"
-              >
-                +
-                <input
-                  id="profile-picture-input"
-                  type="file"
-                  accept="image/*"
-                  hidden
-                >
-              </label>
-
-            </div>
-
-            <p>
-              Tap + to change your profile picture
-            </p>
-
-          </div>
-
-
-
-          <!-- =================================================
-               DISPLAY NAME
-          ================================================== -->
-
-          <div class="settings-field">
-
-            <label for="profile-name">
-              Display name
-            </label>
-
-            <input
-              id="profile-name"
-              type="text"
-              maxlength="40"
-              placeholder="Your name"
-            >
-
-          </div>
-
-
-          <button
-            id="save-profile-button"
-            type="button"
-            class="primary-button"
-          >
-            Save name
-          </button>
-
-
-          <button
-            id="remove-profile-picture-button"
-            type="button"
-            class="secondary-button"
-          >
-            Remove profile picture
-          </button>
-
-
-
-          <!-- =================================================
-               THEME
-          ================================================== -->
-
-          <div class="setting-row">
-
-            <div class="setting-info">
-
-              <strong>
-                Theme
-              </strong>
-
-              <small>
-                Choose your appearance
-              </small>
-
-            </div>
-
-
-            <select id="theme-select">
-
-              <option value="dark">
-                Dark
-              </option>
-
-              <option value="light">
-                Light
-              </option>
-
-              <option value="blue">
-                Blue
-              </option>
-
-              <option value="purple">
-                Purple
-              </option>
-
-            </select>
-
-          </div>
-
-
-
-          <!-- =================================================
-               NOTIFICATIONS
-          ================================================== -->
-
-          <div class="setting-row">
-
-            <div class="setting-info">
-
-              <strong>
-                Notifications
-              </strong>
-
-              <small>
-                Receive message notifications
-              </small>
-
-            </div>
-
-
-            <label class="switch">
-
-              <input
-                id="notification-toggle"
-                type="checkbox"
-              >
-
-              <span class="slider"></span>
-
-            </label>
-
-          </div>
-
-
-
-          <!-- =================================================
-               ONLINE STATUS
-          ================================================== -->
-
-          <div class="setting-row">
-
-            <div class="setting-info">
-
-              <strong>
-                Online status
-              </strong>
-
-              <small>
-                Show when you are online
-              </small>
-
-            </div>
-
-
-            <label class="switch">
-
-              <input
-                id="online-status-toggle"
-                type="checkbox"
-                checked
-              >
-
-              <span class="slider"></span>
-
-            </label>
-
-          </div>
-
-
-
-          <!-- Settings Message -->
-
-          <div
-            id="settings-message"
-            class="message-area"
-            aria-live="polite"
-          ></div>
-
-
-
-          <!-- =================================================
-               LOGOUT
-          ================================================== -->
-
-          <button
-            id="logout-button"
-            type="button"
-            class="logout-button"
-          >
-            Log out
-          </button>
-
-
-        </div>
-
-      </section>
-
-      <nav class="bottom-nav" aria-label="Main navigation">
-        <button class="nav-item active" id="nav-messages" type="button" aria-label="Chats"><span>✉</span><small>Chats</small></button>
-        <button class="nav-item" id="nav-notifications" type="button" aria-label="Activity"><span>♡</span><small>Activity</small></button>
-        <button class="nav-item" id="nav-profile" type="button" aria-label="Profile"><span>◉</span><small>Profile</small></button>
-      </nav>
-    </main>
-
-  </section>
-
-
-
-
-  <!-- In-app alert dialog (keeps users inside CHATS; no browser popups) -->
-  <div id="chats-alert-modal" class="chats-alert-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="chats-alert-title">
-    <div class="chats-alert-card">
-      <div class="chats-alert-symbol">⚠</div>
-      <h2 id="chats-alert-title">Send emergency alert?</h2>
-      <p id="chats-alert-message">This will notify the other account and send an email alert.</p>
-      <div class="chats-alert-actions">
-        <button id="chats-alert-cancel" type="button" class="chats-alert-cancel">Cancel</button>
-        <button id="chats-alert-confirm" type="button" class="chats-alert-confirm">Send alert</button>
-        <button id="chats-alert-close" type="button" class="chats-alert-confirm hidden">Done</button>
-      </div>
-    </div>
+<body data-view="boot">
+  <div class="bg-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <!-- Boot splash -->
+  <div id="boot" class="boot" role="status" aria-label="Loading CHATS">
+    <img src="assets/icon.svg" alt="" class="boot-logo" width="64" height="64">
+    <span class="boot-bar"><span></span></span>
   </div>
 
-  <!-- =========================================================
-       SUPABASE
-  ========================================================== -->
+  <!-- ============================== SIGN IN (Google-style, one screen) ============================== -->
+  <main id="auth-view" class="g-auth" hidden>
+    <div class="g-card" id="g-card" aria-busy="false">
+      <div class="g-progress" aria-hidden="true"><span></span></div>
+      <div class="g-grid">
+        <div class="g-left">
+          <img src="assets/icon.svg" alt="CHATS" class="g-logo" width="48" height="48">
+          <h1 id="g-title">Sign in</h1>
+          <p id="g-subtitle" class="g-subtitle">to continue to CHATS</p>
+          <p id="g-notice" class="g-notice" hidden role="status"></p>
+        </div>
 
-  <script
-    src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
-  ></script>
+        <div class="g-right">
+          <form id="g-form" class="g-form" novalidate autocomplete="on">
+            <div class="g-field" id="g-user-field">
+              <input id="g-username" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder=" " aria-describedby="g-user-error">
+              <label for="g-username">Username</label>
+            </div>
+            <div id="g-user-error" class="g-error" aria-live="assertive"></div>
+            <div class="g-field g-field-pass" id="g-pass-field">
+              <input id="g-password" name="password" type="password" autocomplete="current-password" placeholder=" " aria-describedby="g-pass-error">
+              <label for="g-password">Password</label>
+            </div>
+            <div id="g-pass-error" class="g-error" aria-live="assertive"></div>
+            <div class="g-actions">
+              <span></span>
+              <button type="submit" id="g-submit" class="g-btn">Sign in</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </main>
 
+  <!-- ===================================== APP ===================================== -->
+  <div id="app-view" class="app" hidden>
+    <nav class="dock" aria-label="Main">
+      <button type="button" class="dock-item on" data-page="chats" aria-label="Chats">
+        <span class="dock-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-11.2 6.53L4 19.5l1.47-4.3A7.5 7.5 0 1 1 20 11.5Z"/></svg><span class="badge" id="badge-chats" hidden></span></span>
+        <span class="dock-label">Chats</span>
+      </button>
+      <button type="button" class="dock-item" data-page="activity" aria-label="Activity">
+        <span class="dock-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5Z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span class="badge" id="badge-activity" hidden></span></span>
+        <span class="dock-label">Activity</span>
+      </button>
+      <button type="button" class="dock-item" data-page="profile" aria-label="Profile">
+        <span class="dock-ic" id="dock-avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg></span>
+        <span class="dock-label">Profile</span>
+      </button>
+    </nav>
 
-  <!-- Project configuration -->
+    <div id="open-alert-banner" class="open-alert" hidden role="alert"></div>
 
+    <!-- Chats -->
+    <section id="page-chats" class="page on" aria-label="Chats">
+      <aside class="inbox">
+        <header class="page-head">
+          <h2>Chats</h2>
+          <span id="inbox-me" class="inbox-me"></span>
+        </header>
+        <div id="net-status" class="net-status" hidden></div>
+        <label class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+          <input id="inbox-search" type="search" placeholder="Search" autocomplete="off" aria-label="Search chats">
+        </label>
+        <div id="inbox-list" class="inbox-list">
+          <div class="skeleton-list"><div class="skel-row"></div></div>
+        </div>
+      </aside>
+
+      <section id="conversation" class="conversation" aria-label="Conversation">
+        <div class="conv-placeholder">
+          <img src="assets/icon.svg" alt="" width="72" height="72">
+          <h3>Your messages</h3>
+          <p>Open your chat to start talking.</p>
+        </div>
+
+        <header class="conv-header" id="conv-header">
+          <button type="button" id="conv-back" class="icon-btn conv-back" aria-label="Back to chats">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+          </button>
+          <button type="button" id="conv-info" class="conv-info" aria-label="Chat info">
+            <span id="conv-avatar" class="conv-avatar"></span>
+            <span class="conv-title"><strong id="conv-name">Chat</strong><small id="conv-status"></small></span>
+          </button>
+          <button type="button" id="btn-alert" class="icon-btn alert-btn" aria-label="Send emergency alert" title="Emergency alert">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.5 3 7.8 7 9.5 4-1.7 7-5 7-9.5V6l-7-3Z"/><path d="M12 8.5v4M12 15.3v.2"/></svg>
+          </button>
+          <button type="button" id="btn-conv-menu" class="icon-btn" aria-label="Chat options" aria-haspopup="menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="5.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="18.5" r="1.3" fill="currentColor"/></svg>
+          </button>
+        </header>
+
+        <div id="select-bar" class="select-bar" hidden>
+          <button type="button" id="sel-cancel" class="icon-btn" aria-label="Cancel selection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          <strong id="sel-count">0 selected</strong>
+          <button type="button" id="sel-copy" class="icon-btn" aria-label="Copy selected" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/></svg></button>
+          <button type="button" id="sel-forward" class="icon-btn" aria-label="Forward selected" title="Forward"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 7l5 5-5 5"/><path d="M19 12h-9A5.5 5.5 0 0 0 4.5 17.5V19"/></svg></button>
+          <button type="button" id="sel-delete" class="icon-btn danger" aria-label="Delete selected" title="Delete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 12.5h9l1-12.5M9 7V4.5h6V7"/></svg></button>
+        </div>
+
+        <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions">
+          <div id="older-sentinel" class="older-sentinel"><span class="spinner"></span></div>
+          <div id="messages-inner" class="messages-inner"></div>
+          <div id="typing-row" class="typing-row" hidden aria-label="Typing"><span class="typing-bubble"><i></i><i></i><i></i></span></div>
+        </div>
+        <button type="button" id="scroll-down" class="scroll-down" aria-label="Scroll to latest">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+          <span id="scroll-down-badge" class="badge" hidden></span>
+        </button>
+
+        <div class="composer-area">
+          <div id="reply-bar" class="reply-bar" hidden></div>
+          <div id="composer" class="composer">
+            <div id="rec-bar" class="rec-bar" hidden></div>
+            <button type="button" id="btn-attach" class="icon-btn attach-btn" aria-label="Send photo or video" title="Photo or video">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4.5 3.5"/></svg>
+            </button>
+            <input type="file" id="file-input" accept="image/*,video/*" multiple hidden>
+            <div class="input-wrap">
+              <textarea id="msg-input" rows="1" maxlength="4000" placeholder="Message…" aria-label="Message" autocomplete="off"></textarea>
+            </div>
+            <button type="button" id="btn-mic" class="icon-btn mic-btn" aria-label="Record voice message" title="Voice message">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+            </button>
+            <button type="button" id="btn-send" class="send-btn" aria-label="Send message">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12 3 4.5 21 12 3 19.5 4.5 12Zm0 0H11"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- Activity -->
+    <section id="page-activity" class="page" aria-label="Activity">
+      <div class="page-scroll">
+        <div class="page-inner">
+          <header class="page-head">
+            <h2>Activity</h2>
+            <button type="button" id="btn-mark-read" class="link-btn">Mark all read</button>
+          </header>
+          <section class="emergency-card">
+            <span class="emergency-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.5 3 7.8 7 9.5 4-1.7 7-5 7-9.5V6l-7-3Z"/><path d="M12 8.5v4M12 15.3v.2"/></svg></span>
+            <div class="emergency-copy">
+              <strong>Emergency alert</strong>
+              <small>Alerts your partner in CHATS and sends an e-mail.</small>
+            </div>
+            <button type="button" id="btn-emergency-big" class="btn btn-danger btn-small">Send alert</button>
+          </section>
+          <div id="activity-list" class="activity-list">
+            <div class="skeleton-list"><div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div></div>
+          </div>
+          <h3 class="list-title">Alert history</h3>
+          <div id="alert-history" class="card-list alert-history"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Profile -->
+    <section id="page-profile" class="page" aria-label="Profile">
+      <div class="page-scroll">
+        <div class="page-inner" id="profile-content"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="overlay-root"></div>
+
+  <noscript><p class="noscript">CHATS needs JavaScript to run.</p></noscript>
+
+  <script src="js/vendor/supabase-2.120.1.js"></script>
   <script src="js/config.js"></script>
-
-
-  <!-- Main application -->
-
-  <script src="js/app.js"></script>
-  <script src="js/features.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/wa.js"></script>
-  <script src="js/stage-a.js"></script>
-
+  <script>
+    /* Start-up watchdog: if CHATS hasn't started after 12 s, say why instead of loading forever. */
+    (function () {
+      var errs = [];
+      window.addEventListener("error", function (e) {
+        var t = e.target;
+        if (t && t !== window && (t.src || t.href)) errs.push("Couldn't load " + (t.src || t.href).replace(location.origin + "/", ""));
+        else if (e.message) errs.push(e.message);
+      }, true);
+      window.addEventListener("unhandledrejection", function (e) { errs.push(String((e.reason && e.reason.message) || e.reason)); });
+      setTimeout(function () {
+        if (document.body.dataset.view !== "boot") return;
+        var why = location.protocol === "file:" ? "CHATS was opened as a file. Upload the folder to your web host and open it over https://."
+          : !window.supabase ? "The file js/vendor/supabase-2.120.1.js did not load. Upload the whole js folder, including js/vendor."
+          : !window.SUPABASE_URL ? "js/config.js did not load."
+          : errs.length ? errs[0]
+          : "CHATS couldn't reach Supabase. Check your internet connection, or press Reset sign-in.";
+        var box = document.getElementById("boot");
+        box.innerHTML = "";
+        box.className = "boot boot-failed";
+        var p = document.createElement("p"); p.textContent = why; box.appendChild(p);
+        var reload = document.createElement("button"); reload.type = "button"; reload.className = "btn btn-primary"; reload.textContent = "Reload";
+        reload.onclick = function () { location.reload(); };
+        var reset = document.createElement("button"); reset.type = "button"; reset.className = "btn btn-ghost"; reset.textContent = "Reset sign-in";
+        reset.onclick = function () { Object.keys(localStorage).forEach(function (k) { if (/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k); }); location.reload(); };
+        box.appendChild(reload); box.appendChild(reset);
+      }, 12000);
+    })();
+  </script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
