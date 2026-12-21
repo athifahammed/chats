@@ -8,6 +8,7 @@ import {
   messageMediaUrl, openLimitedMedia, avatarNode, uploadFile, mediaPathFor, mimeBase, readMediaSize,
   startRecording, voicePlayer, pauseAllAudio, signedUrl,
 } from "./media.js";
+import { applyChatTheme, openThemePicker, themeName } from "./themes.js";
 
 const PAGE = 40;
 const QUICK = ["❤️", "😂", "😮", "😢", "🙏", "👍"];
@@ -42,6 +43,7 @@ const C = {
   firstUnreadKey: null,
   subscribedOnce: false,
   releaseConvBack: null,
+  events: [],            // nickname-change events shown as lines in the chat
 };
 
 const els = {};
@@ -59,6 +61,7 @@ export function initChat() {
    "messages", "messages-inner", "older-sentinel", "typing-row", "scroll-down", "scroll-down-badge", "reply-bar",
    "composer", "btn-attach", "file-input", "msg-input", "btn-send", "btn-mic", "rec-bar", "conv-header", "net-status"]
     .forEach((id) => { els[id] = document.getElementById(id); });
+  on("chat-theme-changed", () => placeEvents());
 
   els["inbox-search"].addEventListener("input", renderInbox);
   els["conv-back"].addEventListener("click", () => closeConversation());
@@ -134,10 +137,12 @@ export async function startChat() {
   setUnread(overview.unread || 0);
   renderInbox();
   renderHeader();
+  applyChatTheme();
   subscribe();
   joinRoom();
   db.rpc("mark_delivered").then(() => {});
   loadDraft();
+  loadEvents();
 }
 
 export function stopChat() {
@@ -146,8 +151,10 @@ export function stopChat() {
   C.dbChannel = null; C.room = null; C.subscribedOnce = false;
   C.uploads.forEach((u) => u.abort?.());
   [C.msgs, C.nodes, C.mediaBlocks, C.uploads, C.views].forEach((m) => m.clear());
-  C.order = []; C.hides.clear(); C.replyTo = null; C.editing = null; C.selecting = false; C.selected.clear();
+  C.order = []; C.hides.clear(); C.replyTo = null; C.editing = null; C.selecting = false; C.selected.clear(); C.events = [];
   els["messages-inner"]?.replaceChildren();
+  document.getElementById("conversation")?.removeAttribute("data-chat-theme");
+  document.getElementById("conversation")?.removeAttribute("style");
   state.conversationOpen = false;
   document.body.classList.remove("conv-open");
 }
@@ -359,15 +366,78 @@ function renderAll() {
   if (!C.order.length) {
     inner.append(h("div.empty-state.conv-empty-state", emptyArt("chat"),
       h("h3", "This is your private space"), h("p", `Messages between you and ${displayName(state.other)} appear here.`)));
+    placeEvents();
     return;
   }
   C.order.forEach((k) => inner.append(buildNode(C.msgs.get(k))));
   regroup();
 }
 
+/* ------------------------------------------- system lines (nickname, theme) */
+async function loadEvents() {
+  if (!state.me || !state.other) return;
+  const me = state.me.id, other = state.other.id;
+  const { data } = await db.from("chat_nickname_events").select("id,actor_id,recipient_id,body,created_at")
+    .or(`and(actor_id.eq.${me},recipient_id.eq.${other}),and(actor_id.eq.${other},recipient_id.eq.${me})`)
+    .order("created_at", { ascending: true }).limit(300);
+  C.events = data || [];
+  if (state.conversationOpen) placeEvents();
+}
+
+function nicknameText(e) {
+  const o = state.other || {};
+  const theirName = o.display_name || o.username || "them";
+  if (e.actor_id !== state.me?.id) return e.body;
+  const m = /to\s*[“"](.*)[”"]\.?\s*$/s.exec(e.body || "");
+  if (m) return `You set ${theirName}'s nickname to “${m[1]}”.`;
+  if (/removed/i.test(e.body || "")) return `You removed ${theirName}'s nickname.`;
+  return e.body;
+}
+
+function themeEvents() {
+  const list = [];
+  const add = (p, mine) => {
+    const t = p?.notify_prefs?.chat_theme;
+    if (!t?.at || !t.id) return;
+    const who = mine ? "You" : (state.other?.display_name || state.other?.username || "They");
+    list.push({ created_at: t.at, text: `${who} changed the chat theme to ${themeName(t.id)}.` });
+  };
+  add(state.profile, true);
+  add(state.other, false);
+  return list;
+}
+
+function placeEvents() {
+  const inner = els["messages-inner"];
+  if (!inner) return;
+  inner.querySelectorAll(".sys-event").forEach((n) => n.remove());
+  if (!state.conversationOpen) return;
+  const all = [...C.events.map((e) => ({ created_at: e.created_at, text: nicknameText(e) })), ...themeEvents()]
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const loaded = C.order.map((k) => C.msgs.get(k)).filter((m) => m && !m._pending);
+  const oldest = loaded[0]?.created_at;
+  all.forEach((e) => {
+    const t = new Date(e.created_at);
+    if (C.clearedAt && t <= new Date(C.clearedAt)) return;
+    if (oldest && C.hasMore && t < new Date(oldest)) return; // older than what's loaded
+    const node = h("div.sys-event", h("span", e.text));
+    const next = loaded.find((m) => new Date(m.created_at) > t);
+    const target = next && C.nodes.get(keyOf(next));
+    if (!target) {
+      const pending = C.order.map((k) => C.msgs.get(k)).find((m) => m?._pending);
+      const pNode = pending && C.nodes.get(keyOf(pending));
+      if (pNode) pNode.before(node); else inner.append(node);
+      return;
+    }
+    let anchor = target;
+    while (anchor.previousElementSibling && anchor.previousElementSibling.matches(".day-sep, .unread-sep") && !sameDate(e.created_at, next.created_at)) anchor = anchor.previousElementSibling;
+    anchor.before(node);
+  });
+}
+
 function regroup() {
   const inner = els["messages-inner"];
-  inner.querySelectorAll(".day-sep, .unread-sep").forEach((n) => n.remove());
+  inner.querySelectorAll(".day-sep, .unread-sep, .sys-event").forEach((n) => n.remove());
   inner.querySelector(".conv-empty-state")?.remove();
   if (!C.order.length) { renderAll(); return; }
   let prev = null;
@@ -383,6 +453,7 @@ function regroup() {
     node.classList.toggle("g-last", !joinNext);
     prev = m;
   });
+  placeEvents();
 }
 
 function buildNode(m) {
@@ -786,13 +857,15 @@ function subscribe() {
       if (!state.other || !r || r.owner_id !== state.other.id) return;
       state.other.nickname = r.nickname;
       renderHeader(); renderInbox(); emit("nickname-changed");
+      loadEvents();
     })
+    .on("postgres_changes", { event: "*", schema: "public", table: "chat_nicknames", filter: `owner_id=eq.${me}` }, () => loadEvents())
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles" }, ({ new: p }) => {
       if (!p) return;
-      if (p.id === me) { state.profile = { ...state.profile, ...p }; emit("my-profile-remote", p); return; }
+      if (p.id === me) { state.profile = { ...state.profile, ...p }; emit("my-profile-remote", p); applyChatTheme(); placeEvents(); return; }
       if (state.other && p.id === state.other.id) {
         state.other = { ...state.other, ...p };
-        renderHeader(); renderInbox();
+        renderHeader(); renderInbox(); applyChatTheme(); placeEvents();
         C.order.forEach((k) => { const m = C.msgs.get(k); if (isMine(m) && m.read_at) refreshNode(k); });
       }
     })
@@ -1424,6 +1497,7 @@ function conversationMenu(anchor) {
     items: [
       { label: "Chat info", icon: "info", onClick: openChatInfo },
       { label: state.other?.nickname ? "Change nickname" : "Set nickname", icon: "tag", onClick: editNickname },
+      { label: "Theme", icon: "palette", onClick: openThemePicker },
       { label: "Shared media", icon: "image", onClick: openSharedMedia },
       { label: "Select messages", icon: "select", onClick: () => setSelecting(true) },
       { separator: true },
@@ -1445,6 +1519,7 @@ export async function editNickname() {
   if (error) return toast(friendlyError(error), { kind: "error" });
   state.other.nickname = data?.nickname || null;
   renderHeader(); renderInbox(); emit("nickname-changed");
+  if (data?.changed) loadEvents();
   if (data?.changed) toast(value ? `Nickname saved. ${o.display_name || "They"} ${o.display_name ? "was" : "were"} notified.` : "Nickname removed.", { kind: "success" });
 }
 
@@ -1477,6 +1552,7 @@ function openChatInfo() {
       o.bio ? h("p.info-bio", o.bio) : null,
       h("div.info-actions",
         h("button.info-act", { type: "button", on: { click: editNickname } }, icon("tag"), h("span", "Nickname")),
+        h("button.info-act", { type: "button", on: { click: openThemePicker } }, icon("palette"), h("span", "Theme")),
         h("button.info-act", { type: "button", on: { click: openSharedMedia } }, icon("image"), h("span", "Media")),
         h("button.info-act.danger", { type: "button", on: { click: () => emit("emergency") } }, icon("shield"), h("span", "Alert")))],
     actions: [{ label: "Close", kind: "ghost" }],

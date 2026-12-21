@@ -4,6 +4,7 @@ import { modal, toast, toggleRow, linkRow, busy, confirmDialog } from "./ui.js";
 import { avatarNode, uploadFile, mimeBase } from "./media.js";
 import { openDevices } from "./devices.js";
 import { fetchSharedMedia, mediaTile, editNickname } from "./chat.js";
+import { openThemePicker, currentChoice, themeName } from "./themes.js";
 
 const els = {};
 let onLogout = null;
@@ -59,6 +60,8 @@ export async function renderProfile() {
     }));
 
   const save = async (patch, label) => {
+    // Keep the chat theme (stored in notify_prefs) when a notification switch changes.
+    if (patch.notify_prefs) patch = { ...patch, notify_prefs: { ...patch.notify_prefs, chat_theme: state.profile.notify_prefs?.chat_theme } };
     const { error } = await db.from("profiles").update(patch).eq("id", state.me.id);
     if (error) { toast(friendlyError(error), { kind: "error" }); return false; }
     Object.assign(state.profile, patch);
@@ -69,13 +72,6 @@ export async function renderProfile() {
 
   const settings = h("section.settings",
     group("Appearance", h("div.set-row.static", h("span.set-icon", icon("palette")), h("span.set-copy", h("strong", "Theme"), h("small", "Applies to the whole app on all your devices")), themeSeg)),
-    group("Privacy",
-      toggleRow({ id: "pv-online", label: "Show online status", hint: "Let them see when you're online and your last seen time", checked: p.show_online !== false, iconName: "eye",
-        onChange: (v, el) => save({ show_online: v }).then((ok) => { if (!ok) el.checked = !v; }) }),
-      toggleRow({ id: "pv-receipts", label: "Read receipts", hint: "Show blue ticks when you've seen messages", checked: p.read_receipts !== false, iconName: "checks",
-        onChange: (v, el) => save({ read_receipts: v }).then((ok) => { if (!ok) el.checked = !v; }) }),
-      toggleRow({ id: "pv-typing", label: "Typing indicator", hint: "Show when you're typing", checked: p.show_typing !== false, iconName: "edit",
-        onChange: (v, el) => save({ show_typing: v }).then((ok) => { if (!ok) el.checked = !v; }) })),
     group("Notifications",
       toggleRow({ id: "nt-msg", label: "Message alerts", hint: "Banner when a new message arrives", checked: prefs.messages, iconName: "chat",
         onChange: (v, el) => save({ notify_prefs: { ...prefs, messages: (prefs.messages = v) } }).then((ok) => { if (!ok) el.checked = !v; }) }),
@@ -92,9 +88,9 @@ export async function renderProfile() {
           if (!ok) el.checked = !v;
         } })),
     group("Chat",
-      linkRow({ label: "Nickname for your partner", hint: state.other ? (state.other.nickname || "Not set") : "No partner yet", iconName: "tag", onClick: editNickname })),
+      linkRow({ label: "Nickname for your partner", hint: state.other ? (state.other.nickname || "Not set") : "No partner yet", iconName: "tag", onClick: editNickname }),
+      linkRow({ label: "Chat theme", hint: state.other ? themeName(currentChoice()?.id) : "No partner yet", iconName: "palette", onClick: openThemePicker })),
     group("Security",
-      linkRow({ label: "Change password", hint: "Requires your current password", iconName: "key", onClick: changePassword }),
       linkRow({ label: "Devices", hint: "See where you're signed in and sign devices out", iconName: "laptop", onClick: openDevices })),
     group("", linkRow({ label: "Log out", iconName: "logout", danger: true, onClick: () => onLogout() })));
 
