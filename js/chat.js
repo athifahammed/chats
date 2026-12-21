@@ -1094,13 +1094,22 @@ async function retry(k) {
 }
 
 /* --------------------------------------------------------- media send */
+const VIEW_OPTS = [
+  { v: null, ic: "infinity", label: "Keep in chat", short: "Keep", desc: "Stays in the chat" },
+  { v: 1, ic: "once", label: "View once", short: "Once", desc: "Opens one time, then it's gone" },
+  { v: 2, ic: "twice", label: "View twice", short: "Twice", desc: "Opens two times, then it's gone" },
+];
+
 function viewLimitPicker(initialValue = null) {
   let value = initialValue;
-  const opts = [[null, "infinity", "Keep in chat"], [1, "once", "View once"], [2, "twice", "View twice"]];
-  const group = h("div.segmented", { role: "radiogroup", "aria-label": "Viewing option" });
-  const render = () => group.replaceChildren(...opts.map(([v, ic, label]) => {
-    const b = h(`button.seg${value === v ? ".on" : ""}`, { type: "button", role: "radio", "aria-checked": String(value === v) }, icon(ic), h("span", label));
-    b.addEventListener("click", () => { value = v; render(); });
+  const group = h("div.vl-picker", { role: "radiogroup", "aria-label": "Viewing option" });
+  const render = () => group.replaceChildren(...VIEW_OPTS.map((o) => {
+    const on = value === o.v;
+    const b = h(`button.vl-opt${on ? ".on" : ""}`, { type: "button", role: "radio", "aria-checked": String(on) },
+      h("span.vl-ic", icon(o.ic)),
+      h("span.vl-copy", h("strong", o.label), h("small", o.desc)),
+      h("span.vl-check", icon("check")));
+    b.addEventListener("click", () => { value = o.v; render(); });
     return b;
   }));
   render();
@@ -1126,8 +1135,7 @@ async function openMediaComposer(files) {
   modal({
     title: valid.length > 1 ? `Send ${valid.length} items` : valid[0].type.startsWith("video/") ? "Send video" : "Send photo",
     className: "media-compose",
-    body: [grid, caption, h("div.field-label-static", "Viewing"), picker.node,
-      h("p.hint", "View once and view twice are enforced by the server: after the last view the file can't be opened again.")],
+    body: [grid, caption, h("div.field-label-static", "How long can they see it?"), picker.node],
     actions: [
       { label: "Cancel", kind: "ghost", onClick: () => previews.forEach((p) => URL.revokeObjectURL(p.url)) },
       { label: "Send", kind: "primary", onClick: () => { valid.forEach((f, i) => sendMedia(f, previews[i].url, i === 0 ? caption.value.trim() : "", picker.value)); } },
@@ -1186,17 +1194,20 @@ async function startVoice() {
   const timer = h("span.rec-time", "0:00");
   const canvas = h("canvas.rec-wave", { width: 600, height: 64 });
   const picker = { value: null };
-  const modeBtn = h("button.rec-mode", { type: "button", "aria-label": "Viewing: keep in chat" }, icon("infinity"));
-  const modes = [[null, "infinity", "Keep in chat"], [1, "once", "View once"], [2, "twice", "View twice"]];
-  let modeIndex = 0;
-  modeBtn.addEventListener("click", () => {
-    modeIndex = (modeIndex + 1) % modes.length;
-    picker.value = modes[modeIndex][0];
-    modeBtn.replaceChildren(icon(modes[modeIndex][1]));
-    modeBtn.setAttribute("aria-label", `Viewing: ${modes[modeIndex][2]}`);
-    modeBtn.classList.toggle("on", modeIndex > 0);
-    toast(modes[modeIndex][2]);
-  });
+  const modeBtn = h("button.rec-mode", { type: "button", "aria-haspopup": "menu" });
+  const setMode = (o) => {
+    picker.value = o.v;
+    modeBtn.replaceChildren(icon(o.ic), h("span", o.short), icon("chevronDown", "rec-mode-caret"));
+    modeBtn.setAttribute("aria-label", `Viewing: ${o.label}. Change`);
+    modeBtn.title = o.label;
+    modeBtn.classList.toggle("on", o.v !== null);
+  };
+  setMode(VIEW_OPTS[0]);
+  modeBtn.addEventListener("click", () => popMenu({
+    anchor: modeBtn,
+    header: h("div.pop-head", "Voice message can be"),
+    items: VIEW_OPTS.map((o) => ({ label: `${o.label}${picker.value === o.v ? "  ✓" : ""}`, icon: o.ic, onClick: () => setMode(o) })),
+  }));
   const cancelBtn = h("button.icon-btn.danger", { type: "button", "aria-label": "Discard recording" }, icon("trash"));
   const sendBtn = h("button.send-btn.rec-send", { type: "button", "aria-label": "Send voice message" }, icon("send"));
   els["rec-bar"].replaceChildren(cancelBtn, h("span.rec-dot"), timer, canvas, modeBtn, sendBtn);
